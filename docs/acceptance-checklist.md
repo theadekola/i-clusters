@@ -1,6 +1,6 @@
 # Customer acceptance record
 
-Version: 1.0.0 · Developed by The Adekola Labs.
+Version: 1.0.0 · Developed by The Adekola Team.
 
 Copy this checklist into a private customer record. Do not commit customer addresses, credentials, archives or raw logs. Enter the reviewer, date and evidence reference when each installation check is complete.
 

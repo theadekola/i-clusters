@@ -14,5 +14,5 @@ RUN node scripts/write-build-info.mjs
 RUN mkdir -p /app/runtime
 ENV PORT=6000
 EXPOSE 6000
-LABEL org.opencontainers.image.authors="The Adekola Labs" org.opencontainers.image.vendor="The Adekola Labs"
+LABEL org.opencontainers.image.authors="The Adekola Team" org.opencontainers.image.vendor="The Adekola Team"
 CMD ["node","src/server.js"]

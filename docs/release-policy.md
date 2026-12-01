@@ -1,6 +1,6 @@
 # Release and maintenance policy
 
-Developed by The Adekola Labs.
+Developed by The Adekola Team.
 
 ## Source release and verification
 
