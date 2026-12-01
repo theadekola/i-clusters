@@ -1,4 +1,5 @@
 import './temperature-reports.css';
+import {Link} from 'react-router-dom';
 import {useState} from 'react';
 import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
 import {api} from '../api';
@@ -7,8 +8,8 @@ import {reportCluster,clusterReportFilename} from '../cluster-context';
 import {reportCsv} from '../backup-reports';
 import {Card} from './UI';
 
-type Sensor={id:string;kind:'system'|'drive'|'power';label:string;minimum:number;maximum:number;lastSeen:number};
-type Series=Sensor & {latest:number;points:{time:number;value:number|null;minimum:number|null;maximum:number|null}[]};
+type Sensor={id:string;kind:'system'|'drive'|'power';label:string;minimum:number;maximum:number;lastSeen:number;latest:number|null};
+type Series=Sensor & {points:{time:number;value:number|null;minimum:number|null;maximum:number|null}[]};
 type Report={enabled:boolean;host:string|null;hosts:{id:string;name:string;online:boolean;version:number;paired?:boolean}[];sensors:Sensor[];series:Series[];generatedAt:string};
 const ranges=[['day','Last 24 hours'],['week','Last 7 days'],['month','Last 30 days']];
 
@@ -18,7 +19,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [powerSensor,setPowerSensor]=useState('');
  const unit=power?'W':'°C';
- const display=(value:number)=>value.toLocaleString(undefined,{maximumFractionDigits:2})+' '+unit;
+ const display=(value:number|null)=>value==null?'Not reported':value.toLocaleString(undefined,{maximumFractionDigits:2})+' '+unit;
  const query=new URLSearchParams({period,host,system,drive,power:powerSensor});
  const live=useApi<Report|null>((power?'/operations/power?':'/monitoring/temperatures?')+query,null,60000);
  const report=live.data,selected=report?.hosts?.find(h=>h.id===report.host);
@@ -47,12 +48,21 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    </div>
    {(live.error||error)&&<p role="alert">{live.error||error}</p>}
    {report&&!report.enabled&&<p>Temperature collection is off for this cluster. An administrator can enable it here.</p>}
-   {selected?.paired===false&&<p>Pair a Proxmox node connector on this node in Settings → Connections to collect readings.</p>}
+   {selected?.paired===false&&<p role="status">Pair a connector on the physical Proxmox node to collect readings. <Link to="/settings?tab=Connections">Manage Connections</Link></p>}
    {selected&&selected.paired!==false&&(!selected.online||selected.version<11)&&<p role="status">{!selected.online?'Connector offline. Showing retained readings.':'Update this connector to collect temperatures.'}</p>}
    <div className="performance-charts">{(power?(['power'] as const):(['system','drive'] as const)).map(kind=>{
     const series=report?.series?.find(s=>s.kind===kind);
+    const readings=report?.sensors?.filter(s=>s.kind===kind)||[];
+    const selectSensor=kind==='power'?setPowerSensor:kind==='system'?setSystem:setDrive;
     return <Card key={kind}><h3>{kind==='power'?'Measured power by sensor':kind==='system'?'System temperature':'Drive temperature'}</h3>
-     {series?<><label>Sensor <select value={series.id} onChange={e=>(kind==='power'?setPowerSensor:kind==='system'?setSystem:setDrive)(e.target.value)}>{report?.sensors.filter(s=>s.kind===kind).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+     {!power&&readings.length>0&&<div className="table-wrap thermal-readings"><table aria-label={kind==='drive'?'Drive temperatures':'System temperatures'}>
+       <thead><tr><th scope="col">Sensor</th><th scope="col">Latest reading</th><th scope="col">Last updated</th></tr></thead>
+       <tbody>{readings.map(reading=><tr key={reading.id}>
+         <th scope="row"><button className="btn secondary" type="button" aria-pressed={series?.id===reading.id} onClick={()=>selectSensor(reading.id)}>{reading.label}</button></th>
+         <td>{display(reading.latest)}</td><td>{new Date(reading.lastSeen).toLocaleString()}</td>
+       </tr>)}</tbody>
+     </table></div>}
+     {series?<><label>Sensor <select value={series.id} onChange={e=>selectSensor(e.target.value)}>{report?.sensors?.filter(s=>s.kind===kind).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       <p>Last {display(series.latest)} · Min {display(series.minimum)} · Max {display(series.maximum)}</p>
       <ResponsiveContainer width="100%" height={185}><AreaChart data={series.points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="time" type="number" domain={['dataMin','dataMax']} tickFormatter={t=>period==='day'?new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})}/><YAxis unit={unit} width={42}/><Tooltip labelFormatter={v=>new Date(Number(v)).toLocaleString()} formatter={(v:any)=>display(Number(v))}/><Area name="Average" dataKey="value" stroke={kind==='system'?'#45b6e7':'#a77dec'} fill={kind==='system'?'#45b6e733':'#a77dec33'} dot={p=>p.value==null?<g key={p.index}/>:<circle key={p.index} cx={p.cx} cy={p.cy} r={2} fill="currentColor"/>} connectNulls={false} isAnimationActive={false}/></AreaChart></ResponsiveContainer><small>Last reading {new Date(series.lastSeen).toLocaleString()}</small></>:<p>{live.loading?'Loading readings…':power?'No power readings for this period. Update the node connector and check that the node exposes a Linux hardware power sensor.':'No temperature readings for this period. Check collection and sensor support on the selected node.'}</p>}
     </Card>

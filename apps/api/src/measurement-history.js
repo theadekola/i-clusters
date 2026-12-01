@@ -77,9 +77,15 @@ export function temperatureReport(agents,query,enabled,now=Date.now(),power=fals
   if(!host||!host.paired)return result;
   const kinds=power?['power']:['system','drive'];
   const from=now-periods[period],db=database();
-  result.sensors=db.prepare(`SELECT kind,sensor AS id,label,min(value) AS minimum,max(value) AS maximum,
-     max(time) AS lastSeen FROM samples WHERE agent=? AND kind IN (${kinds.map(()=>'?').join(',')}) AND time BETWEEN ? AND ?
-     GROUP BY kind,sensor ORDER BY kind,label,sensor`).all(host.id,...kinds,from,now);
+  result.sensors=db.prepare(`WITH stats AS (
+     SELECT kind,sensor,min(value) AS minimum,max(value) AS maximum,max(time) AS lastSeen
+     FROM samples WHERE agent=? AND kind IN (${kinds.map(()=>'?').join(',')}) AND time BETWEEN ? AND ?
+     GROUP BY kind,sensor
+   )
+   SELECT stats.kind,stats.sensor AS id,current.label,stats.minimum,stats.maximum,stats.lastSeen,current.value AS latest
+   FROM stats JOIN samples AS current
+     ON current.agent=? AND current.kind=stats.kind AND current.sensor=stats.sensor AND current.time=stats.lastSeen
+   ORDER BY stats.kind,current.label,stats.sensor`).all(host.id,...kinds,from,now,host.id);
   const interval=period==='day'?60000:period==='week'?900000:3600000;
   for(const kind of kinds){
     const sensor=result.sensors.find(s=>s.kind===kind&&s.id===query[kind])||result.sensors.find(s=>s.kind===kind);
@@ -88,11 +94,10 @@ export function temperatureReport(agents,query,enabled,now=Date.now(),power=fals
       min(value) AS minimum,max(value) AS maximum FROM samples
       WHERE agent=? AND kind=? AND sensor=? AND time BETWEEN ? AND ?
       GROUP BY CAST(time / ? AS INTEGER) ORDER BY time`).all(interval,interval,host.id,kind,sensor.id,from,now,interval);
-    const latest=db.prepare('SELECT value FROM samples WHERE agent=? AND kind=? AND sensor=? AND time=?').get(host.id,kind,sensor.id,sensor.lastSeen);
     const bins=new Map(points.map(p=>[p.time,p]));
     const series=[];
     for(let time=Math.floor(from/interval)*interval;time<=now;time+=interval)series.push(bins.get(time)||{time,value:null,minimum:null,maximum:null});
-    result.series.push({...sensor,latest:latest?.value??null,points:series});
+    result.series.push({...sensor,points:series});
   }
   return result;
 }

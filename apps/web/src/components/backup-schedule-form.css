@@ -1,11 +1,11 @@
 .modal:has(.backup-job-form) {
-  width: min(56rem, 100%);
+  width: min(42rem, 100%);
 }
 .backup-job-form .tabs {
-  margin: 16px 0 0;
+  margin: 10px 0 0;
 }
 .backup-job-panel {
-  padding: 18px;
+  padding: 12px;
   margin-top: 12px;
   border: 1px solid var(--border, #2a455e);
   border-radius: 14px;
@@ -55,29 +55,29 @@
   justify-content: space-between;
   padding: 10px 12px;
 }
-.backup-job-guest-head label {
+.modal .backup-job-guest-head label {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
 }
 .backup-job-table {
-  max-height: 13rem;
+  max-height: 10rem;
   overflow: auto;
 }
 .backup-job-table th,
 .backup-job-table td {
-  padding: 8px 12px;
+  padding: 5px 8px;
   white-space: nowrap;
 }
 .backup-job-table p,
 .backup-job-guests > small {
   display: block;
-  padding: 8px 12px;
+  padding: 5px 8px;
 }
 .backup-job-footer {
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 @media (max-width: 540px) {
   .backup-job-grid {
@@ -86,4 +86,17 @@
   .backup-job-panel {
     padding: 12px;
   }
+}
+
+.modal .backup-job-form .backup-job-grid label {
+  min-width: 0;
+}
+.modal .backup-job-form input:not([type="checkbox"]):not([type="radio"]),
+.modal .backup-job-form select {
+  min-width: 0;
+  min-height: 34px;
+  padding-block: 6px;
+}
+.modal .backup-job-guests {
+  margin-top: 10px;
 }

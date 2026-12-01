@@ -37,8 +37,17 @@ test('temperature reports preserve gaps, sensor identity, cluster isolation and 
   const power=temperatureReport(nodes,{},true,now,true);
   assert.deepEqual(power.series.map(s=>s.latest),[84.5]);
   assert.equal(temperatureReport(nodes,{host:'node:node02'},true,now,true).series.length,0);
+  recordMeasurements('first',[
+    {kind:'drive',id:'disk-a',label:'/dev/sda',value:30},
+    {kind:'drive',id:'disk-b',label:'/dev/sdb',value:35}
+  ],now-60000);
+  recordMeasurements('first',[{kind:'drive',id:'disk-a',label:'/dev/sdc',value:33}],now);
   const report=temperatureReport([{id:'first',name:'One',online:false}],{},true,now);
-  assert.equal(report.series.length,1);const [cpu]=report.series;
+  assert.equal(report.series.length,2);const [cpu]=report.series;
+  assert.deepEqual(report.sensors.filter(s=>s.kind==='drive').map(({label,latest})=>[label,latest]),[
+    ['/dev/sdb',35],['/dev/sdc',33]
+  ]);
+  assert.equal(temperatureReport(nodes,{drive:'disk-a'},true,now).series.find(s=>s.kind==='drive').latest,33);
   assert.equal(cpu.latest,52);assert.equal(cpu.minimum,40);assert.equal(cpu.maximum,52);
   assert.equal(cpu.points.filter(p=>p.value!==null).length,2);assert.ok(cpu.points.some(p=>p.value===null));
   assert.throws(()=>temperatureReport([{id:'first'}],{host:'second'},true),/not found/);
