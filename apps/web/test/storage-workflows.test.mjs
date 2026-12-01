@@ -30,7 +30,7 @@ test('Storage tabs preserve query parameters and follow browser history',async()
 const shares=[{id:'a',resourceId:1,name:'A',protocol:'SMB',provider:'truenas',path:'/mnt/tank/a',description:'A original',enabled:true},{id:'b',resourceId:2,name:'B',protocol:'SMB',provider:'truenas',path:'/mnt/tank/b',description:'B original',enabled:true}];
 test('share forms close when their original resource disappears and cannot write to a replacement',async()=>{
  let resources=shares;const writes=[];const page=await mounted('pages/StorageShares.tsx',{onTab(){}},async(p,init)=>{if(init?.method){writes.push({p,body:JSON.parse(init.body)});return {}}return p==='/auth/me'?{user:{role:'owner'}}:{resources,services:[],truenasEnabled:true,errors:[]}});
- try{await page.click(button(page.container,'Edit Share'));assert.equal(page.container.querySelector('input[name=path]').value,'/mnt/tank/a');const oldForm=page.container.querySelector('.modal form'),oldSubmit=oldForm[Object.keys(oldForm).find(k=>k.startsWith('__reactProps'))].onSubmit;resources=[shares[1]];await act(async()=>{const detail={prefixes:['/storage/shares'],requests:[]};window.dispatchEvent(new CustomEvent('iclusters-resource-refresh',{detail}));await Promise.all(detail.requests)});assert.ok(page.container.querySelector('.share-detail-card').textContent.includes('B'));assert.equal(page.container.querySelector('.modal'),null);assert.ok(page.container.textContent.includes('selected resource changed'));await act(async()=>oldSubmit({preventDefault(){},currentTarget:oldForm}));assert.deepEqual(writes,[]);await page.click(button(page.container,'Edit Share'));assert.equal(page.container.querySelector('input[name=path]').value,'/mnt/tank/b');await act(async()=>{page.container.querySelector('.modal form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,0))});assert.equal(writes[0].p,'/storage/shares/smb/2');assert.equal(writes[0].body.path,'/mnt/tank/b');}finally{await page.close()}
+ try{await page.click(page.container.querySelector('button[aria-label="Inspect A"]'));await page.click(button(page.container,'Edit Share'));assert.equal(page.container.querySelector('input[name=path]').value,'/mnt/tank/a');const oldForm=page.container.querySelector('.modal form'),oldSubmit=oldForm[Object.keys(oldForm).find(k=>k.startsWith('__reactProps'))].onSubmit;resources=[shares[1]];await act(async()=>{const detail={prefixes:['/storage/shares'],requests:[]};window.dispatchEvent(new CustomEvent('iclusters-resource-refresh',{detail}));await Promise.all(detail.requests)});assert.equal(page.container.querySelector('.share-detail-card'),null);assert.equal(page.container.querySelector('.modal'),null);assert.ok(page.container.textContent.includes('selected resource changed'));await act(async()=>oldSubmit({preventDefault(){},currentTarget:oldForm}));assert.deepEqual(writes,[]);await page.click(page.container.querySelector('button[aria-label="Inspect B"]'));await page.click(button(page.container,'Edit Share'));assert.equal(page.container.querySelector('input[name=path]').value,'/mnt/tank/b');await act(async()=>{page.container.querySelector('.modal form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,0))});assert.equal(writes[0].p,'/storage/shares/smb/2');assert.equal(writes[0].body.path,'/mnt/tank/b');}finally{await page.close()}
 });
 const datasets=[{id:'a',name:'tank/a',resourceId:'tank/a',pool:'tank',provider:'truenas',type:'Dataset',mountpoint:'/mnt/tank/a'},{id:'b',name:'tank/b',resourceId:'tank/b',pool:'tank',provider:'truenas',type:'Dataset',mountpoint:'/mnt/tank/b'}];
 test('dataset permission forms close when the original dataset disappears',async()=>{
@@ -48,8 +48,8 @@ test('Performance source and time-range changes request the selected measurement
 });
 
 test('pending share and dataset reads are cancelled and late results cannot reopen changed resources',async()=>{
- for(const [file,resources,readButton,readPath] of [['StorageShares',shares,'Permissions','/permissions'],['StorageDatasets',datasets,'View Permissions','/permissions?']]){
-  let complete,signal;const page=await mounted('pages/'+file+'.tsx',{onTab(){}},async(p,init)=>p==='/auth/me'?{user:{role:'owner'}}:p.includes(readPath)?new Promise(r=>{complete=r;signal=init.signal}):{resources,summary:{},services:[],snapshots:[],truenasEnabled:true,errors:[]});try{await page.click(button(page.container,readButton));await page.click(page.container.querySelector(file==='StorageShares'?'button[aria-label="Inspect B"]':'tr[aria-label="Select tank/b"]'));assert.equal(signal.aborted,true);assert.equal(page.container.querySelector('.modal'),null);await act(async()=>complete({permissions:{uid:987654}}));assert.ok(!page.container.textContent.includes('987654'))}finally{await page.close()}
+ for(const [file,resources,readButton,readPath] of [['StorageShares',shares,'Manage Permissions','/permissions'],['StorageDatasets',datasets,'View Permissions','/permissions?']]){
+  let complete,signal;const page=await mounted('pages/'+file+'.tsx',{onTab(){}},async(p,init)=>p==='/auth/me'?{user:{role:'owner'}}:p.includes(readPath)?new Promise(r=>{complete=r;signal=init.signal}):{resources,summary:{},services:[],snapshots:[],truenasEnabled:true,errors:[]});try{await page.click(button(page.container,readButton));await page.click(page.container.querySelector(file==='StorageShares'?'button[aria-label="Inspect B"]':'tr[aria-label="Select tank/b"]'));assert.equal(signal.aborted,true);assert.equal(page.container.querySelector('.modal form, .dataset-report'),null);assert.equal(page.container.querySelectorAll('.modal').length,file==='StorageShares'?1:0);await act(async()=>complete({permissions:{uid:987654}}));assert.ok(!page.container.textContent.includes('987654'))}finally{await page.close()}
  }
 });
 test('the same resource ID with a changed filesystem path invalidates open permission forms',async()=>{
@@ -303,4 +303,34 @@ test('performance reports accept native Proxmox storage inventory and load the s
   assert.equal(page.container.querySelector('[aria-label="Pool history source"]').value,'local');
   assert.ok(calls.includes('/proxmox/storage/a/local?timeframe=day'));
  }finally{await page.close()}
+});
+
+test('remote NFS sends selected Proxmox nodes and leaves an empty selection unrestricted',async()=>{
+ const writes=[];
+ const page=await mounted('pages/StorageShares.tsx',{onTab(){}},async (path,init)=>{
+  if(path==='/auth/me')return {user:{role:'owner'}};
+  if(init?.method==='POST'){writes.push(JSON.parse(init.body));return {};}
+  if(path==='/proxmox/storage')return {nodes:['node01','node02']};
+  return {proxmoxEnabled:true,resources:[]};
+ });
+ try{
+  for(const selected of [['node01','node02'],[]]){
+   await page.click(button(page.container,'Mount Remote NFS'));
+   const form=page.container.querySelector('.remote-nfs-form');
+   form.elements.storage.value='shared';
+   form.elements.server.value='nas.example.test';
+   form.elements.export.value='/volume/files';
+   const options=[...form.querySelectorAll('input[name=nodes]')];
+   assert.deepEqual(options.map(input=>input.value),['node01','node02']);
+   assert.ok(options.every(input=>!input.checked));
+   form.querySelector('details').open=true;
+   for(const input of options.filter(option=>selected.includes(option.value)))await page.click(input);
+   await act(async()=>{form.dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true}));});
+   assert.deepEqual(writes.at(-1),{
+    type:'nfs',storage:'shared',server:'nas.example.test',export:'/volume/files',
+    ...(selected.length?{nodes:selected.join(',')}:{})
+   });
+   await page.click(page.container.querySelector('button[aria-label="Close dialog"]'));
+  }
+ }finally{await page.close();}
 });

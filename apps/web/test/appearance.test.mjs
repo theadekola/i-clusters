@@ -36,8 +36,12 @@ test('custom button fills and their gradient endpoints keep readable text at eve
  }
 });
 
-test('retired Ocean defaults migrate while custom accents and other presets survive',()=>{
+test('retired palette defaults migrate while custom accents and other presets survive',()=>{
  assert.equal(appearance.normalizeAppearance({preset:'ocean',accent:'#2563eb'}).accent,'#075bd8');
+ const migrated=appearance.normalizeAppearance({preset:'midnight-glass',accent:'#087d9a',theme:'light'});
+ assert.equal(migrated.preset,'midnight-cyan');
+ assert.equal(migrated.accent,'#075bd8');
+ assert.equal(migrated.theme,'light');
  assert.equal(appearance.normalizeAppearance({preset:'ocean',accent:'#008811'}).accent,'#008811');
  assert.equal(appearance.normalizeAppearance({preset:'forest'}).preset,'forest');
 });
