@@ -68,7 +68,7 @@ test('CT template discovery is node-scoped, read-only and excludes unavailable s
  assert.deepEqual(result.templates,[{volid:'local:vztmpl/debian.tar.zst',name:'debian.tar.zst',storage:'local'}]);assert.equal(calls.length,2);assert.ok(calls.every(c=>!c.init&&c.p.startsWith('/nodes/pve1/')));
 });
 
-import {runBackupJob,backupArchives,retention} from '../src/infrastructure.js';
+import {createBackupJob,runBackupJob,backupArchives,retention} from '../src/infrastructure.js';
 test('Run Now preserves saved backup behaviour and omits scheduler metadata',async()=>{
  const options={vmid:'101',storage:'backup',mode:'snapshot',compress:'zstd','prune-backups':'keep-last=7',protected:1,'notes-template':'{{guestname}}','notification-mode':'notification-system','notification-target':'admins',fleecing:'enabled=1,storage=disk',performance:'max-workers=2','pbs-change-detection-mode':'metadata',all:0};const calls=[];
  const result=await runBackupJob('job',{query:async()=>({...options,node:'pve1',id:'job',schedule:'daily',enabled:1,comment:'Metadata'}),write:async(p,m,b)=>{calls.push({p,m,b});return 'UPID:fixture'}});assert.equal(result.task,'UPID:fixture');assert.deepEqual(calls,[{p:'/nodes/pve1/vzdump',m:'POST',b:options}]);
@@ -78,3 +78,34 @@ test('archive discovery reports verified sharing while preserving source identit
  const unknown=await backupArchives(async p=>{if(p==='/storage')throw Error('denied');return query(p)});assert.ok(unknown.points.every(p=>!p.shared));assert.match(unknown.errors[0],/sharing configuration/);
 });
 test('retention rejects conflicting and repeated intervals before a provider call',()=>{for(const rule of ['keep-last=1,keep-last=7','keep-last=7,keep-last=7'])assert.throws(()=>retention(rule),/only once/);assert.equal(retention('keep-last=7,keep-weekly=4'),'keep-last=7,keep-weekly=4');});
+
+test('backup schedule creation translates guest scope, retention and notification settings',async()=>{
+ const writes=[];
+ const query=async path=>{
+  if(path==='/nodes')return [{node:'pve1'},{node:'pve2'}];
+  if(path==='/pools')return [{poolid:'production'}];
+  if(path==='/cluster/resources')return [{vmid:101,node:'pve2',type:'qemu'}];
+  if(path.endsWith('/storage'))return stores;
+  throw Error(`Unexpected read: ${path}`);
+ };
+ const gateway={query,write:async(path,method,body)=>writes.push({path,method,body})};
+ const base={name:'Weekly',storage:'backup',schedule:'sun 03:00',node:'all'};
+ await createBackupJob({...base,selection:'exclude',vmid:'101',enabled:0,mode:'stop',compress:'gzip',
+  retention:'keep-all=1',notification:'legacy-sendmail',mailto:'admin@example.com; ops@example.com',mailnotification:'failure'},gateway);
+ const [{path,method,body:{id,...options}}]=writes;
+ assert.equal(path,'/cluster/backup');
+ assert.equal(method,'POST');
+ assert.match(id,/^iclusters-/);
+ assert.deepEqual(options,{node:undefined,storage:'backup',comment:'Weekly',schedule:'sun 03:00',enabled:0,
+  mode:'stop',compress:'gzip','prune-backups':'keep-all=1','notification-mode':'legacy-sendmail',
+  mailto:'admin@example.com,ops@example.com',mailnotification:'failure',all:1,exclude:'101'});
+ await createBackupJob({...base,node:'pve1',selection:'pool',pool:'production'},gateway);
+ assert.equal(writes[1].body.pool,'production');
+ await createBackupJob({...base,selection:'all'},gateway);
+ assert.equal(writes[2].body.all,1);
+ await assert.rejects(createBackupJob({...base,selection:'pool',pool:'missing'},gateway),/unavailable/);
+ await assert.rejects(createBackupJob({...base,selection:'all'},{
+  ...gateway,query:path=>path==='/nodes/pve2/storage'?[]:query(path)
+ }),/not available on node pve2/);
+ assert.equal(writes.length,3);
+});

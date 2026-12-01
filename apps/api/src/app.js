@@ -590,6 +590,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
    if(providers.proxmox.configured())try{const archiveResult=await archiveWork;if(archiveResult.error)throw archiveResult.error;const archives=archiveResult.value;result.points=archives.points;result.archiveInventory={configured:true,...archives.coverage};result.errors.push(...archives.errors);}catch(e){result.errors.push(`proxmox: ${e.message}`);}
    return result;
  });
+ read('/schedules/pools',async()=>({pools:await pve('/pools')}));
  read('/schedules',()=>providerReads([['items','proxmox',backupJobs],['truenas','truenas',()=>truenas('pool.snapshottask.query')]]));
  for(const path of ['/backups','/schedules'])action('post',path,'admin','proxmox.backup.schedule.create',req=>createBackupJob(req.body));
  action('post','/backups/:id/run','operator','proxmox.backup.run',req=>runBackupJob(req.params.id));

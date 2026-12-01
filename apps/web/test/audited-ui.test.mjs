@@ -1039,3 +1039,39 @@ test('the volumes view lists a direct host attachment and its known size without
   assert.match(page.container.querySelector('.dataset-stat-grid').textContent,/Mount PointsNot applicable/);
  }finally{await page.close()}
 });
+
+test('backup schedule tabs preserve options and submit retention and notifications together',async()=>{
+ const writes=[];
+ const page=await mounted('pages/Schedules.tsx',{},async(p,init)=>{
+  if(init?.method==='POST'){writes.push(JSON.parse(init.body));return {};}
+  return scheduleApi(p);
+ });
+ try{
+  await page.click(button(page.container,'Create Schedule'));
+  const dialog=page.container.querySelector('.modal');
+  assert.deepEqual([...dialog.querySelectorAll('[role=tab]')].map(tab=>tab.textContent),['General','Notifications','Retention']);
+  const form=dialog.querySelector('form');
+  const change=async(name,value)=>act(async()=>{
+   const field=form.elements.namedItem(name);
+   field.value=value;
+   field.dispatchEvent(new page.dom.window.Event('change',{bubbles:true}));
+  });
+  form.elements.namedItem('name').value='Nightly';
+  form.elements.namedItem('schedule').value='03:00';
+  await change('storage','backup');
+  await change('selection','exclude');
+  await page.click(dialog.querySelector('[aria-label="Select guest 101"]'));
+  await change('mode','suspend');
+  await change('compress','lzo');
+  await page.click(button(dialog,'Notifications'));
+  await page.click(dialog.querySelector('[value="legacy-sendmail"]'));
+  form.elements.namedItem('mailto').value='ops@example.com';
+  await change('mailnotification','failure');
+  await page.click(button(dialog,'Retention'));
+  form.elements.namedItem('keep-weekly').value='4';
+  await page.click(button(dialog,'Save Schedule'));
+  assert.deepEqual(writes,[{storage:'backup',schedule:'03:00',selection:'exclude',compress:'lzo',mode:'suspend',
+   name:'Nightly',enabled:'1',vmid:'101',notification:'legacy-sendmail',mailto:'ops@example.com',
+   mailnotification:'failure',retention:'keep-weekly=4',node:'n1'}]);
+ }finally{await page.close();}
+});
