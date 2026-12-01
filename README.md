@@ -58,23 +58,13 @@ Missing or inaccessible information is shown as unavailable or partial. It is no
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    Browser["Browser: desktop, tablet or phone"] --> Gateway["Caddy: HTTPS and proxy"]
-    Gateway --> Web["React application"]
-    Gateway --> API["Node.js / Express API"]
-    API --> DB["PostgreSQL: accounts and audit"]
-    API --> State["Runtime files: configuration and monitoring"]
-```
+<p align="center">
+  <img src="docs/assets/application-architecture.webp" alt="The browser connects through Caddy to the React application and the Node.js / Express API. The API uses PostgreSQL for accounts and audit records and runtime files for configuration and monitoring.">
+</p>
 
-```mermaid
-flowchart TB
-    API["i-Clusters API"] --> PVE["Proxmox VE API"]
-    API --> Agents["Paired node or Docker host connectors"]
-    API --> Engine["Optional direct Docker Engine"]
-    API --> NAS["TrueNAS API"]
-    Agents --> Docker["Local or guest Docker socket"]
-```
+<p align="center">
+  <img src="docs/assets/provider-connections.webp" alt="The i-Clusters API connects to Proxmox VE, paired connectors, an optional direct Docker Engine and TrueNAS. Paired connectors access the local or guest Docker socket.">
+</p>
 
 Paired connectors poll i-Clusters over outbound HTTPS; the arrows show logical access, not inbound listener requirements. Optional external notification services receive requests only for their configured features. See [architecture and repository structure](docs/architecture.md) for trust boundaries, data flows and source layout.
 
