@@ -19,3 +19,31 @@ export async function diskSmart(node,disk,query=pve){
  if(!disks.some(d=>d.devpath===disk))throw httpError('Disk is not in the node inventory',404);
  return {report:await query(`/nodes/${encode(node)}/disks/smart?disk=${encode(disk)}`),sampledAt:new Date().toISOString()};
 }
+
+export async function driveTemperatures(node,query=pve){
+ const endpoint=`/nodes/${encode(node)}/disks`;
+ const drives=await query(endpoint+'/list',{timeoutMs:4000});
+ const sampledAt=Date.now();
+ const inventory=drives.filter(d=>/^\/dev\/[A-Za-z0-9_./-]+$/.test(d.devpath||''));
+ const readings=[];
+ for(let i=0;i<inventory.length;i+=4){
+  if(Date.now()-sampledAt>=8000){
+   readings.push(...inventory.slice(i).map(({devpath,model})=>({id:devpath,label:[devpath,model].filter(Boolean).join(' '),latest:null,lastSeen:null})));
+   break;
+  }
+  const batch=await Promise.all(inventory.slice(i,i+4).map(async ({devpath,model})=>{
+   let latest=null;
+   try{
+    const report=await query(endpoint+'/smart?disk='+encode(devpath),{timeoutMs:4000});
+    const attribute=report.attributes?.find(row=>Number(row.id)===194&&/temperature/i.test(row.name))
+      ??report.attributes?.find(row=>Number(row.id)===190&&/temperature/i.test(row.name));
+    const raw=String(attribute?.raw??'').match(/^\s*(-?\d+)(?:\s*\(|\s*$)/)?.[1]
+      ??report.text?.match(/^\s*(?:Current Drive )?Temperature:\s*(-?\d+)\s+(?:Celsius|C)\b/im)?.[1];
+    if(raw!==undefined&&Number(raw)>=-80&&Number(raw)<=200)latest=Number(raw);
+   }catch{/* A device without a readable SMART report stays unavailable. */}
+   return {id:devpath,label:[devpath,model].filter(Boolean).join(' '),latest,lastSeen:latest===null?null:sampledAt};
+  }));
+  readings.push(...batch);
+ }
+ return {readings};
+}
