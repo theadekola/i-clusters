@@ -64,7 +64,7 @@ import {storagePerformance} from './storage-performance.js';
 import {shareInventory,shareWrite,detectedShare,shareProtocol} from './shares.js';
 import {snapshotInventory,guestSnapshot} from './snapshots.js';
 import {datasetInventory,datasetCreateInput,datasetRoot,datasetPermissionsInput} from './datasets.js';
-import {diskInventory,diskSmart} from './disks.js';
+import {diskInventory,diskSmart,driveTemperatures} from './disks.js';
 import {fileURLToPath} from 'node:url';
 import {existsSync,readFileSync} from 'node:fs';
 import {agentRequest,agentContext,selectedAgentHost,agentHosts,agentNodes,createPairing,pairingStatus,pairNode,authenticateAgent,pollAgent,revokeAgent,installAgentHost} from './node-agents.js';
@@ -322,7 +322,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    res.json({ok:true,cluster:publicCluster(clusterConfig())});
  });
  const connectionScope=()=>crypto.createHash('sha256').update(JSON.stringify([clusterConfig(),dockerConfig(),['truenas'].map(id=>configuration.resolve(id))])).digest('hex');
- const cachedReads=new Set(['/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
+ const cachedReads=new Set(['/monitoring/temperatures/drives','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
  const forceRead=req=>req?.query?.refresh==='1'||req?.get?.('X-IClusters-Refresh')==='1';
  const sampleView=async req=>{if(!monitor.isRefreshing)return monitor.sample(forceRead(req));if(forceRead(req))void monitor.sample(true).catch(()=>{});const s=await monitor.sample();return {...s,refreshing:!!s.refreshing||monitor.isRefreshing()};};
  const read=(path,handler,role='viewer')=>app.get(`/api${path}`,authorize(role),async(req,res)=>{res.set('Cache-Control','no-store');if(!cachedReads.has(path))return res.json(await handler(req));const url=new URL(req.originalUrl,'http://local');url.searchParams.delete('refresh');url.searchParams.sort();const key=JSON.stringify([req.user?.sub,req.user?.role,req.user?.permissionKeys,connectionScope(),selectedAgentHost(),url.pathname+url.search]);res.json(await readCache.run(key,()=>handler(req),{force:forceRead(req),background:true}));});
@@ -481,6 +481,11 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/storage/disks/:node/smart',req=>diskSmart(req.params.node,req.query.disk));
  read('/storage/snapshots/browse',async req=>{const id=required(req.query.id,'Snapshot');const list=await truenas('pool.snapshot.query',[[['id','=',id]]]);if(!list.some(s=>(s.id||s.name)===id))throw httpError('Snapshot not found',404);const split=id.lastIndexOf('@'),dataset=id.slice(0,split),name=id.slice(split+1);if(split<1||!name||/[\/\\]/.test(name)||['.','..'].includes(name))throw httpError('Invalid snapshot path');const root=await datasetRoot(dataset);return {path:`${root}/.zfs/snapshot/${name}`,entries:await truenas('filesystem.listdir',[`${root}/.zfs/snapshot/${name}`,[],{limit:200}])};});
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
+ read('/monitoring/temperatures/drives',async req=>{
+  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&host.paired===false);
+  if(!node||get().thermalCollection===false)return {readings:[]};
+  return driveTemperatures(node.name);
+ });
  read('/monitoring/temperatures',async req=>temperatureReport(await sensorNodes(),req.query,get().thermalCollection!==false));
  read('/operations/power',async req=>temperatureReport(await sensorNodes(),req.query,true,Date.now(),true),'admin');
  action('put','/monitoring/temperatures','admin','monitoring.temperature.collection',req=>{

@@ -26,6 +26,9 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const query=new URLSearchParams({period,host,system,drive,power:powerSensor});
  const live=useApi<Report|null>((power?'/operations/power?':'/monitoring/temperatures?')+query,null,60000);
  const report=live.data,selected=report?.hosts?.find(h=>h.id===report.host);
+ const fallback=useApi<{readings:(Pick<Sensor,'id'|'label'|'latest'>&{lastSeen:number|null})[]}|null>(
+   !power&&report?.enabled&&selected?.paired===false?'/monitoring/temperatures/drives?'+new URLSearchParams({node:selected.name}):null,null,0);
+
  async function toggle(){
    if(!report)return;
    setBusy(true);setError('');
@@ -57,7 +60,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    {(live.error||error)&&<p role="alert">{live.error||error}</p>}
    {report&&!report.enabled&&<p>Temperature collection is off for this cluster. An administrator can enable it here.</p>}
    {selected?.paired===false&&<p role="status">Pair a connector on the physical Proxmox node to collect readings. {!power&&role==='owner'
-     ?<button type="button" className="btn secondary" onClick={()=>setSetupNode(selected.name)}>Set up temperature collection</button>
+     ?<button type="button" className="btn primary" onClick={()=>setSetupNode(selected.name)}>Set up temperature collection</button>
      :<Link to="/settings?tab=Connections">Manage Connections</Link>}</p>}
    {selected&&selected.paired!==false&&(!selected.online||selected.version<11)&&<p role="status">{!selected.online?'Connector offline. Showing retained readings.':'Update this connector to collect temperatures.'}</p>}
    <div className="performance-charts">{(power?(['power'] as const):(['system','drive'] as const)).map(kind=>{
@@ -65,6 +68,13 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
     const readings=report?.sensors?.filter(s=>s.kind===kind)||[];
     const selectSensor=kind==='power'?setPowerSensor:kind==='system'?setSystem:setDrive;
     return <Card key={kind}><h3>{kind==='power'?'Measured power by sensor':kind==='system'?'System temperature':'Drive temperature'}</h3>
+     {kind==='drive'&&selected?.paired===false&&report?.enabled&&<>
+       {fallback.data?.readings.length ? <div className="table-wrap thermal-readings"><table aria-label="Drive temperatures">
+         <thead><tr><th scope="col">Drive</th><th scope="col">Latest reading</th><th scope="col">Last updated</th></tr></thead>
+         <tbody>{fallback.data.readings.map(reading=><tr key={reading.id}><th scope="row">{reading.label}</th><td>{display(reading.latest)}</td><td>{reading.lastSeen===null?'—':new Date(reading.lastSeen).toLocaleString()}</td></tr>)}</tbody>
+       </table></div>:null}
+       <p className="muted">{fallback.loading?'Loading readings…':fallback.error?'Proxmox SMART readings are unavailable.':'Proxmox SMART snapshot. Pair the node to collect history.'}</p>
+     </>}
      {!power&&readings.length>0&&<div className="table-wrap thermal-readings"><table aria-label={kind==='drive'?'Drive temperatures':'System temperatures'}>
        <thead><tr><th scope="col">Sensor</th><th scope="col">Latest reading</th><th scope="col">Last updated</th></tr></thead>
        <tbody>{readings.map(reading=><tr key={reading.id}>
@@ -74,7 +84,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
      </table></div>}
      {series?<><label>Sensor <select value={series.id} onChange={e=>selectSensor(e.target.value)}>{report?.sensors?.filter(s=>s.kind===kind).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       <p>Last {display(series.latest)} · Min {display(series.minimum)} · Max {display(series.maximum)}</p>
-      <ResponsiveContainer width="100%" height={185}><AreaChart data={series.points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="time" type="number" domain={['dataMin','dataMax']} tickFormatter={t=>period==='day'?new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})}/><YAxis unit={unit} width={42}/><Tooltip labelFormatter={v=>new Date(Number(v)).toLocaleString()} formatter={(v:any)=>display(Number(v))}/><Area name="Average" dataKey="value" stroke={kind==='system'?'#45b6e7':'#a77dec'} fill={kind==='system'?'#45b6e733':'#a77dec33'} dot={p=>p.value==null?<g key={p.index}/>:<circle key={p.index} cx={p.cx} cy={p.cy} r={2} fill="currentColor"/>} connectNulls={false} isAnimationActive={false}/></AreaChart></ResponsiveContainer><small>Last reading {new Date(series.lastSeen).toLocaleString()}</small></>:<p>{live.loading?'Loading readings…':power?'No power readings for this period. Update the node connector and check that the node exposes a Linux hardware power sensor.':'No temperature readings for this period. Check collection and sensor support on the selected node.'}</p>}
+      <ResponsiveContainer width="100%" height={185}><AreaChart data={series.points}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="time" type="number" domain={['dataMin','dataMax']} tickFormatter={t=>period==='day'?new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})}/><YAxis unit={unit} width={42}/><Tooltip labelFormatter={v=>new Date(Number(v)).toLocaleString()} formatter={(v:any)=>display(Number(v))}/><Area name="Average" dataKey="value" stroke={kind==='system'?'#45b6e7':'#a77dec'} fill={kind==='system'?'#45b6e733':'#a77dec33'} dot={p=>p.value==null?<g key={p.index}/>:<circle key={p.index} cx={p.cx} cy={p.cy} r={2} fill="currentColor"/>} connectNulls={false} isAnimationActive={false}/></AreaChart></ResponsiveContainer><small>Last reading {new Date(series.lastSeen).toLocaleString()}</small></>:(!power&&selected?.paired===false?(kind==='system'?<p>System readings need a connector on the physical node.</p>:null):<p>{live.loading?'Loading readings…':power?'No power readings for this period. Update the node connector and check that the node exposes a Linux hardware power sensor.':'No temperature readings for this period. Check collection and sensor support on the selected node.'}</p>)}
     </Card>
    })}</div>
  </section>;

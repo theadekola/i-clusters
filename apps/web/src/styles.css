@@ -1912,3 +1912,15 @@ html.shell-scroll-locked,html.shell-scroll-locked body{height:100%;overflow:hidd
 .retention-facts.retention-config-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem 1rem; }
 .retention-config-grid > div { min-width:0; overflow-wrap:anywhere; }
 @media(max-width:640px){ .retention-facts.retention-config-grid { grid-template-columns:1fr; } .settings-overview-heading .settings-overview-actions { display:flex; flex-wrap:wrap; min-width:0; max-width:100%; } }
+
+.report-unified .report-middle.report-trends-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.report-unified .report-middle.report-trends-pair > .card:last-child {
+  grid-column: auto;
+}
+@media (max-width: 650px) {
+  .report-unified .report-middle.report-trends-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
