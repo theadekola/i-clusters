@@ -2,7 +2,7 @@ import {readTrueNASBatch} from './truenas-session.js';
 import {truenasTestError} from './truenas-test-error.js';
 import {storageAppliesToNode} from './storage-scope.js';
 import {runtimeEnvironment} from './runtime-configuration.js';
-import {validateBackupSelection} from './backup-validation.js';
+import {validateBackupSelection,validateBackupStorage} from './backup-validation.js';
 import crypto from 'node:crypto';
 import {truenasTls} from './truenas-tls.js';
 import WebSocket from 'ws';
@@ -13,6 +13,7 @@ export const httpError=(message,status=400)=>Object.assign(new Error(message),{s
 export function required(value,name){if(typeof value!=='string'||!value.trim())throw httpError(`${name} is required`);return value.trim();}
 export function integer(value,name,min=1,max=999999999){const n=Number(value);if(!Number.isInteger(n)||n<min||n>max)throw httpError(`${name} must be an integer from ${min} to ${max}`);return n;}
 export function retention(value){
+  if(value==='keep-all=1')return value;
   if(typeof value!=='string'||!/^keep-(last|hourly|daily|weekly|monthly|yearly)=\d+(,keep-(last|hourly|daily|weekly|monthly|yearly)=\d+)*$/.test(value))throw httpError('Use a retention rule such as keep-last=7,keep-weekly=4');
   if(!value.split(',').some(pair=>Number(pair.split('=')[1])>0))throw httpError('Retention must keep at least one backup');
   const keys=value.split(',').map(pair=>pair.split('=')[0]);
@@ -21,13 +22,55 @@ export function retention(value){
 }
 export const pveWrite=(path,method,body)=>pve(path,{method,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.entries(body).filter(([,v])=>v!==undefined&&v!==null).map(([k,v])=>[k,String(v)]))});
 export async function backupJobs(){return pve('/cluster/backup');}
-export async function createBackupJob(body){
-  const node=required(body.node,'Node'),storage=required(body.storage,'Backup storage');
-  const vmid=required(String(body.vmid||''),'VM/container IDs');
-  const selection=await validateBackupSelection({node,storage,vmid},pve);
-  const id=`iclusters-${crypto.randomUUID()}`;
-  await pveWrite('/cluster/backup','POST',{id,node,storage,vmid:selection.vmid,comment:required(body.name,'Name'),schedule:required(body.schedule,'Proxmox calendar schedule'),enabled:1,mode:'snapshot',compress:'zstd',...(body.retention?{'prune-backups':retention(body.retention)}:{})});
-  return {id};
+function backupOption(value,options,label){
+  if(!options.includes(value))throw httpError(`Invalid ${label}`);
+  return value;
+}
+export async function createBackupJob(body,{query=pve,write=pveWrite}={}){
+  const node=body.node==='all'?undefined:required(body.node,'Node');
+  const storage=required(body.storage,'Backup storage');
+  const selection=backupOption(body.selection??'include',['include','all','exclude','pool'],'guest selection');
+  const options={
+    id:`iclusters-${crypto.randomUUID()}`,node,storage,
+    comment:required(body.name,'Name'),
+    schedule:required(body.schedule,'Proxmox calendar schedule'),
+    enabled:Number(backupOption(String(body.enabled??1),['0','1'],'enabled status')),
+    mode:backupOption(body.mode??'snapshot',['snapshot','suspend','stop'],'backup mode'),
+    compress:backupOption(body.compress??'zstd',['0','lzo','gzip','zstd'],'compression'),
+  };
+  if(body.retention)options['prune-backups']=retention(body.retention);
+  if(body.notification){
+    options['notification-mode']=backupOption(body.notification,['notification-system','legacy-sendmail'],'notification mode');
+    if(body.notification==='legacy-sendmail'){
+      const recipients=required(body.mailto,'Recipients').split(/[;,\s]+/).filter(Boolean);
+      if(!recipients.length||recipients.some(email=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)))throw httpError('Enter valid recipient email addresses');
+      options.mailto=recipients.join(',');
+      options.mailnotification=backupOption(body.mailnotification??'always',['always','failure'],'notification timing');
+    }
+  }
+
+  if(!node){
+    const nodes=await query('/nodes');
+    if(!Array.isArray(nodes)||!nodes.length)throw httpError('No backup nodes are available');
+    await Promise.all(nodes.map(row=>validateBackupStorage(row.node,storage,query)));
+  }
+  if(selection==='include'||selection==='exclude'){
+    const {vmid}=await validateBackupSelection({node,storage,vmid:body.vmid},query,{cluster:!node});
+    if(selection==='include')options.vmid=vmid;
+    else Object.assign(options,{all:1,exclude:vmid});
+  }else{
+    if(node)await validateBackupStorage(node,storage,query);
+    if(selection==='all')options.all=1;
+    else {
+      const pool=required(body.pool,'Resource pool');
+      const pools=await query('/pools');
+      if(!Array.isArray(pools)||!pools.some(row=>row.poolid===pool))throw httpError('Selected resource pool is unavailable');
+      options.pool=pool;
+    }
+  }
+
+  await write('/cluster/backup','POST',options);
+  return {id:options.id};
 }
 export async function runBackupJob(id,{query=pve,write=pveWrite}={}){
   const job=await query(`/cluster/backup/${encode(id)}`);
