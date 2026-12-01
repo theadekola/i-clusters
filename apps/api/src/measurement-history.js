@@ -71,7 +71,7 @@ export function temperatureReport(agents,query,enabled,now=Date.now(),power=fals
   const period=query.period||'day';
   if(!['day','week','month'].includes(period))throw Object.assign(Error('Invalid temperature report period'),{status:400});
   const hosts=agents.map(({id,name,online,version,paired=true})=>({id,name,online,version,paired}));
-  const host=hosts.find(h=>h.id===query.host)||(query.host?null:hosts[0]);
+  const host=hosts.find(h=>h.id===query.host||'node:'+h.name===query.host)||(query.host?null:hosts[0]);
   if(query.host&&!host)throw Object.assign(Error('Connector not found'),{status:404});
   const result={enabled,hosts,host:host?.id||null,sensors:[],series:[],period,generatedAt:new Date(now).toISOString()};
   if(!host||!host.paired)return result;

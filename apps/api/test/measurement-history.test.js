@@ -36,6 +36,7 @@ test('temperature reports preserve gaps, sensor identity, cluster isolation and 
   recordMeasurements('first',[{kind:'power',id:'rail',label:'PSU input',value:84.5}],now);
   const power=temperatureReport(nodes,{},true,now,true);
   assert.deepEqual(power.series.map(s=>s.latest),[84.5]);
+  assert.equal(temperatureReport(nodes,{host:'node:node01'},true,now).host,'first');
   assert.equal(temperatureReport(nodes,{host:'node:node02'},true,now,true).series.length,0);
   recordMeasurements('first',[
     {kind:'drive',id:'disk-a',label:'/dev/sda',value:30},
