@@ -1,6 +1,6 @@
 # Changelog
 
-Developed by **The Adekola Labs**.
+Developed by **The Adekola Team**.
 
 ## Changes on main
 

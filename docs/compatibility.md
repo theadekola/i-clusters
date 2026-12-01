@@ -1,6 +1,6 @@
 # Compatibility and deployment scope
 
-Applies to 1.0.0. Developed by The Adekola Labs.
+Applies to 1.0.0. Developed by The Adekola Team.
 
 | Component | Supported workflows and release checks | What to check on your installation |
 | --- | --- | --- |

@@ -24,8 +24,8 @@
     "ssh2": "^1.17.0",
     "ws": "^8.22.0"
   },
-  "author": "The Adekola Labs",
-  "company": "The Adekola Labs",
+  "author": "The Adekola Team",
+  "company": "The Adekola Team",
   "license": "Apache-2.0",
   "homepage": "https://www.i-clusters.com"
 }

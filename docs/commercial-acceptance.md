@@ -1,6 +1,6 @@
 # Customer deployment acceptance
 
-Developed by The Adekola Labs. Updated 21 October 2026.
+Developed by The Adekola Team. Updated 21 October 2026.
 
 Use these procedures to record the behaviour of a dedicated controller on each customer’s infrastructure. Record the deployment revision and the scope of the checks alongside the results.
 

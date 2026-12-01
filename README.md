@@ -1,14 +1,25 @@
-# i-Clusters
-
-<img src="apps/web/public/assets/iclusters-192.png" alt="i-Clusters logo" width="96"/>
-
-[Website](https://www.i-clusters.com) | [Support](https://www.i-clusters.com/support.html) | [Donate](https://www.i-clusters.com/donate.html)
+<p align="center">
+  <img src="apps/web/public/assets/iclusters-192.png" alt="i-Clusters logo" width="112">
+</p>
+<h1 align="center">i-Clusters</h1>
+<p align="center">
+  <a href="https://www.i-clusters.com">Website</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/releases/v1.0.0.md">Version</a> ·
+  <a href="https://www.i-clusters.com/support.html">Support</a> ·
+  <a href="https://www.i-clusters.com/donate.html">Donate</a>
+</p>
+<p align="center">
+  <a href="docs/releases/v1.0.0.md"><img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat" alt="Source version 1.0.0"></a>
+  <a href="#development"><img src="https://img.shields.io/badge/Node.js-24-green?style=flat" alt="Node.js 24"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-orange?style=flat" alt="Apache License 2.0"></a>
+</p>
 
 **Self-hosted infrastructure management**
 
 i-Clusters is a self-hosted interface for managing Proxmox VE environments, virtual machines, LXC containers, Docker and TrueNAS. Keep the server names you use in Proxmox VE. It brings inventory, monitoring, supported infrastructure actions, backups, SSH terminals and SFTP into one responsive interface.
 
-**i-Clusters 1.0.0 is available for self-hosted use** under the [Apache License 2.0](LICENSE). The project maintainer reports that operators are already using it and have shared positive feedback. A [documented live installation](docs/audits/2026-11-05-live-interface-and-commercial-review.md#live-coverage) shows the dashboard, VM and container inventory, storage, backup reports and monitoring in use.
+**i-Clusters 1.0.0 is available for self-hosted use** under the [Apache License 2.0](LICENSE). A [documented live installation](docs/audits/2026-11-05-live-interface-and-commercial-review.md#live-coverage) shows the dashboard, VM and container inventory, storage, backup reports and monitoring in use.
 
 **Verified release checks.** On 14 November 2026, revision `5f83343` passed the API and web tests, desktop and mobile browser checks, HTTPS deployment startup, Docker worker recovery, encrypted controller recovery and runtime image scans. See the [recorded results](https://github.com/theadekola/i-clusters/actions/runs/43582273325) and [v1.0.0 release notes](docs/releases/v1.0.0.md).
 
@@ -259,7 +270,7 @@ Use [GitHub Issues](https://github.com/theadekola/i-clusters/issues) for reprodu
 - [Customer acceptance checklist](docs/acceptance-checklist.md)
 - [Contributing](CONTRIBUTING.md) and [third-party notices](THIRD_PARTY_NOTICES.md)
 
-Developed by **The Adekola Labs**. The existing repository owner and systemd service and installation path names remain compatibility identifiers.
+Developed by **The Adekola Team**.
 
 Existing installations are migrated during the normal update. See [i-Clusters name migration](docs/brand-migration.md) for preserved data and compatibility aliases.
 

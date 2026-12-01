@@ -1,6 +1,6 @@
 # Privacy and data handling
 
-Updated 18 November 2026. Developed by The Adekola Labs.
+Updated 18 November 2026. Developed by The Adekola Team.
 
 This document describes the i-Clusters application's data flows. It is not a privacy notice for every independently operated installation. The person or organisation operating an installation decides its access, connected systems, retention, backups and any additional proxy or hosting logs. Contact that operator about data on their instance.
 
@@ -30,7 +30,7 @@ Infrastructure names, IP addresses, logs, filenames and prompts may contain pers
 - Enabled Discord, Telegram, SMTP, Slack, Teams, Pushover, Gotify, custom webhook or IFTTT channels receive alert/source/details and recovery messages. Tests send a user-confirmed request to the configured destination. Custom receivers and IFTTT applets can perform downstream actions.
 - The internal Redis cache holds selected cluster measurements for up to two minutes.
 - The optional host updater contacts the configured Git upstream, normally GitHub. Installation/build/update tooling also downloads selected packages and container images.
-- External documentation, repository, portfolio and social links open their respective sites when followed.
+- External documentation and repository links open their respective sites when followed.
 
 ## Product usage and voluntary feedback
 

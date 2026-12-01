@@ -15,8 +15,8 @@
   "devDependencies": {
     "concurrently": "^9.1.2"
   },
-  "author": "The Adekola Labs",
-  "company": "The Adekola Labs",
+  "author": "The Adekola Team",
+  "company": "The Adekola Team",
   "license": "Apache-2.0",
   "homepage": "https://www.i-clusters.com"
 }

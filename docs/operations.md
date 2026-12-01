@@ -1,6 +1,6 @@
 # Operating and supporting an installation
 
-Developed by The Adekola Labs. This is an operator runbook, not an uptime or recovery guarantee.
+Developed by The Adekola Team. This is an operator runbook, not an uptime or recovery guarantee.
 
 ## Before accepting a customer
 
