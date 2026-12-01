@@ -32,7 +32,7 @@ export function pollAgent(agent,input){
  const hosts=input.hosts.map(h=>{if((agent.kind==='docker'&&h.id!=='node')||!/^(node|qemu\/\d+|lxc\/\d+)$/.test(h.id))fail('Invalid guest identity');return {id:h.id,name:String(h.name||h.id).slice(0,100),online:h.online===true,error:String(h.error||'').slice(0,400),setup:h.setup===true,status:String(h.status||'unavailable').slice(0,40)}});
  const previous=nodes.get(agent.id);
  const operations=publicOperations(input.operations,Date.now(),previous?.operations);
- if(agent.kind!=='docker' && get().thermalCollection===true && operations && operations!==previous?.operations && Array.isArray(input.operations?.thermalSamples)){
+ if(agent.kind!=='docker' && get().thermalCollection!==false && operations && operations!==previous?.operations && Array.isArray(input.operations?.thermalSamples)){
   const samples=input.operations.thermalSamples.slice(0,512).filter(s=>s&&['system','drive'].includes(s.kind)&&typeof s.id==='string'&&/^[a-f0-9]{64}$/.test(s.id)&&typeof s.label==='string'&&Number.isFinite(s.value)&&s.value>=-80&&s.value<=200);
   if(Math.abs(Date.now()/1000-operations.sampledAt)<180)recordMeasurements(agent.id,samples.map(s=>({...s,label:s.label.slice(0,160)})),operations.sampledAt*1000);
  }
