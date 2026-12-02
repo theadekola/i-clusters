@@ -19,8 +19,9 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const [host,setHost]=useState(''),[period,setPeriod]=useState('day'),[system,setSystem]=useState(''),[drive,setDrive]=useState('');
  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [recoveryId,setRecoveryId]=useState('');
  const [setupNode,setSetupNode]=useState(''),[pairingBusy,setPairingBusy]=useState(false);
- const closePairing=useCallback(()=>setSetupNode(''),[]);
+ const closePairing=useCallback(()=>{setSetupNode('');setRecoveryId('')},[]);
  const [powerSensor,setPowerSensor]=useState('');
  const unit=power?'W':'°C';
  const display=(value:number|null)=>value==null?'Not reported':value.toLocaleString(undefined,{maximumFractionDigits:2})+' '+unit;
@@ -49,7 +50,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  }
  return <section aria-label={power?'Node power':'Temperature reports'} className="thermal-reports">
    {setupNode&&role==='owner'&&<Modal open portal closeDisabled={pairingBusy} onClose={closePairing} title="Set up temperature collection">
-    <div className="node-pairing ssh-pairing-popup"><AutomaticNodePairing node={setupNode} temperature onBusy={setPairingBusy} onComplete={()=>{
+    <div className="node-pairing ssh-pairing-popup"><AutomaticNodePairing node={setupNode} temperature recoveryId={recoveryId||undefined} onBusy={setPairingBusy} onComplete={()=>{
       closePairing();setSystem('');setDrive('');void live.refresh();
     }}/></div>
    </Modal>}
@@ -74,7 +75,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    {selected?.paired===false&&<p role="status">Pair a connector on the physical Proxmox node to collect readings. {!power&&role==='owner'&&!selected.pairingConflict
      ?<button type="button" className="btn primary" onClick={()=>setSetupNode(selected.name)}>Set up temperature collection</button>
      :<Link to="/settings?tab=Connections">Manage Connections</Link>}</p>}
-   {selected&&selected.paired!==false&&(!selected.online||selected.version<11)&&<p role="status">{!selected.online?'Connector offline. Showing retained readings.':'Update this connector to collect temperatures.'}</p>}
+   {selected&&selected.paired!==false&&(!selected.online||selected.version<11)&&<p role="status">{!selected.online?'Connector offline. Showing retained readings.':'Update this connector to collect temperatures.'} {!power&&role==='owner'&&<><Link to="/settings?tab=Connections">Manage existing connector</Link>{!selected.online&&<button type="button" className="btn secondary" onClick={()=>{setRecoveryId(selected.id);setSetupNode(selected.name)}}>Recover missing connector</button>}</>}</p>}
    <div className="performance-charts">{(power?(['power'] as const):(['system','drive'] as const)).map(kind=>{
     const series=report?.series?.find(s=>s.kind===kind);
     const readings=report?.sensors?.filter(s=>s.kind===kind)||[];
