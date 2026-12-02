@@ -32,6 +32,7 @@ export function executeConnectionAction(client,username,password,command,{timeou
 export function createConnectionActions({persistence={get},nodes=agentNodes,begin=beginConnectorUpdate,end=endConnectorUpdate,clientFactory=()=>new Client(),run=executeConnectionAction,now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),heartbeatTimeout=15000}={}){
  return {async perform(id,input){
   const agent=(persistence.get().nodeAgents||[]).find(n=>n.id===id),node=nodes().find(n=>n.id===id);if(!agent||!node)throw fail('Paired connector not found',404);
+  if(node.monitoringOnly&&input?.action?.startsWith('docker-'))throw fail('Docker maintenance is disabled for monitoring-only connectors',403);
   if(!actions.has(input?.action)||input.confirm!==true)throw fail('Select and confirm a supported connection action');
   const target=input.target;if(typeof target!=='string'||!/^node$|^(qemu|lxc)\/\d+$/.test(target)||(input.action.startsWith('connector-')||input.action==='monitoring-tools')&&target!=='node'||target!=='node'&&(node.kind==='docker'||!node.hosts?.some(h=>h.id===target)))throw fail('The action does not match a host reported by this paired connector');
   if(typeof input.host!=='string'||!/^[A-Za-z0-9.:[\]_-]{1,253}$/.test(input.host)||!Number.isInteger(Number(input.port??22))||Number(input.port??22)<1||Number(input.port??22)>65535)throw fail('Enter a valid SSH address and port');
