@@ -485,7 +485,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
  read('/monitoring/temperatures/drives',async req=>{
   const hosts=await sensorNodes(),node=hosts.find(host=>host.name===req.query.node);
-  if(!node||node.registeredOnly||get().thermalCollection===false||!needsDriveSnapshot(node,temperatureReport(hosts,{host:node.id,period:'day'},true)))return {readings:[]};
+  if(!node||node.registeredOnly||get().thermalCollection===false||!needsDriveSnapshot(node,temperatureReport(hosts,{host:node.id,period:'day'},true),Date.now(),operationalNodes().find(n=>n.id===node.id)?.operations?.driveCount))return {readings:[]};
   return driveTemperatures(node.name);
  });
  read('/monitoring/temperatures/ssh-identity',async req=>{
@@ -534,7 +534,10 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const enabled=get().thermalCollection!==false,report=temperatureReport(hosts,{host:host.id,period:'day'},enabled);
   return hardwareDiagnostics({host,report,enabled,agent:operationalNodes().find(n=>n.id===host.id),identity:get().hardwareIdentities?.[host.id]});
  });
- read('/monitoring/temperatures',async req=>temperatureReport(await sensorNodes(),req.query,get().thermalCollection!==false));
+ read('/monitoring/temperatures',async req=>{
+  const hosts=await sensorNodes(),report=temperatureReport(hosts,req.query,get().thermalCollection!==false),host=hosts.find(n=>n.id===report.host);
+  return {...report,driveSnapshotRequired:!!host&&report.enabled&&needsDriveSnapshot(host,report,Date.now(),operationalNodes().find(n=>n.id===host.id)?.operations?.driveCount)};
+ });
  read('/operations/power',async req=>temperatureReport(await sensorNodes(),req.query,true,Date.now(),true),'admin');
  action('put','/monitoring/temperatures','admin','monitoring.temperature.collection',req=>{
   if(typeof req.body.enabled!=='boolean')throw httpError('Choose a collection state',400);

@@ -1,6 +1,6 @@
 """Fixed, pairing-bound connection diagnostics and service starts over SSH."""
 import ast,base64,hashlib,hmac,json,os,pathlib,re,subprocess,sys,time
-ACTIONS=('connector-check','connector-start','docker-check','docker-start','monitoring-tools')
+ACTIONS=('connector-check','connector-start','docker-check','docker-start','monitoring-tools','sensor-drivers')
 
 class MonitoringInstallError(RuntimeError):
     def __init__(self,code,stage):
@@ -82,7 +82,7 @@ def service_reading(text):
 def diagnose(payload,root=pathlib.Path('/'),run=execute):
     action=payload.get('action');target=payload.get('target')
     if action not in ACTIONS or not isinstance(target,str) or not re.fullmatch(r'node|(?:qemu|lxc)/[0-9]+',target): raise RuntimeError('Unsupported connection action or target')
-    if (action.startswith('connector-') or action=='monitoring-tools') and target!='node': raise RuntimeError('Connector actions must target the paired host')
+    if (action.startswith('connector-') or action in ('monitoring-tools','sensor-drivers')) and target!='node': raise RuntimeError('Connector actions must target the paired host')
     if os.geteuid()!=0: raise RuntimeError('Root or sudo access is required')
     config=connector_path(root,'etc/iclusters-node-agent.json')
     if config.is_symlink() or not config.is_file(): raise RuntimeError('Existing standard connector installation required')
@@ -91,6 +91,23 @@ def diagnose(payload,root=pathlib.Path('/'),run=execute):
     if paired.get('kind','proxmox')=='docker' and target!='node': raise RuntimeError('Standalone connector cannot access Proxmox guests')
     starting=action.endswith('-start');docker=action.startswith('docker-');unit='docker.service' if docker else connector_unit(root)
     if config.read_bytes()!=original: raise RuntimeError('Pairing changed; no action was performed')
+    if action=='sensor-drivers':
+        if paired.get('kind','proxmox')!='proxmox': raise RuntimeError('Unsupported connection action or target')
+        cpu=(root/'proc/cpuinfo').read_text()
+        vendor=re.search(r'^vendor_id\s*:\s*(\w+)',cpu,re.M)
+        driver={'GenuineIntel':'coretemp','AuthenticAMD':'k10temp'}.get(vendor.group(1) if vendor else '')
+        if not driver:raise RuntimeError('No supported CPU sensor driver was detected.')
+        def reporting():
+            for chip in (root/'sys/class/hwmon').glob('hwmon*'):
+                try:
+                    if (chip/'name').read_text().strip()==driver and any(chip.glob('temp*_input')):return True
+                except OSError:pass
+            return False
+        if not reporting():
+            run(['modinfo',driver],timeout=10)
+            run(['modprobe',driver],timeout=20)
+        if not reporting():raise RuntimeError('CPU sensor driver loaded but no temperature readings are exposed.')
+        return {'action':action,'target':'node','installed':True,'message':'CPU sensor driver verified for the current boot. No persistent boot configuration was changed.'}
     if action=='monitoring-tools':
         packages=('smartmontools','nut-client')
         def installed():
@@ -99,7 +116,7 @@ def diagnose(payload,root=pathlib.Path('/'),run=execute):
             return all(package+' install ok installed' in output.splitlines() for package in packages)
         if installed():return {'action':action,'target':'node','installed':True,'message':'Monitoring tools are already installed and package status verified. No package changes were required.'}
         run(['apt-get','update'],timeout=120)
-        run(['apt-get','install','-y','smartmontools','nut-client'],timeout=180)
+        run(['apt-get','install','--no-remove','-y','smartmontools','nut-client'],timeout=180)
         if not installed():raise MonitoringInstallError('PACKAGE_VERIFY_FAILED','package-verification')
         return {'action':action,'target':'node','installed':True,'message':'Monitoring tools installed and package status verified. Measurements refresh within one minute. UPS readings require an existing local NUT server; no UPS shutdown policy was changed.'}
     output=guest_run(target,service_script(unit,starting,docker),run)
