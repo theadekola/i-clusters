@@ -214,7 +214,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
     const saved=savedNodeAccess(req,target);
     if(!saved)throw httpError('Saved SSH access is unavailable for this node. Enter fresh credentials.',409);
     input={node:target.node,host:target.host,port:saved.port,username:saved.username,password:saved.password,
-     fingerprint:saved.fingerprint,connectionId:target.connectionId,confirm:true,verified:true};
+     fingerprint:saved.fingerprint,connectionId:target.connectionId,confirm:true,verified:true,installMonitoringTools:input.installMonitoringTools===true};
    }
    const job=await nodePairing.start(input);
    input.password='';
