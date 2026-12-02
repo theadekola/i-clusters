@@ -26,5 +26,5 @@ export function hardwareDiagnostics({host,agent,report,identity,enabled,now=Date
   {key:'drive',status:!enabled?'disabled':fresh.some(s=>s.kind==='drive')?'passed':'unavailable',detail:fresh.filter(s=>s.kind==='drive').length},
   {key:'smartctl',status:hardware?.tools?.smartctl===true?'passed':hardware?.tools?.smartctl===false?'attention':'unknown',detail:hardware?.tools?.smartctl===false?'smartmontools is missing':'SMART utility availability'}
  ];
- return {node:host.name,connector:status,hardware,identity:identity||null,checks,lastSeen:agent?.lastSeen||null,generatedAt:new Date(now).toISOString()};
+ return {node:host.name,connector:status,hardware,identity:identity||null,checks,lastSeen:agent?.lastSeen||null,update:agent?.update||null,monitoringOnly:agent?.monitoringOnly===true,generatedAt:new Date(now).toISOString()};
 }
