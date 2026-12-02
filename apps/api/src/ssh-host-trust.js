@@ -23,7 +23,6 @@ export function createSSHHostTrust(filename){
 export function trustSSHHost(host,port,fingerprint,expected){
  const directory=process.env.DATA_DIR||'runtime',savedFile=path.join(directory,'ssh-connections.json');
  if(fs.existsSync(savedFile)){
-  const saved=createClusterStore(savedFile,()=>process.env.JWT_SECRET,v=>v).read();
   const pins=existingSSHHostPins(host,port,directory);
   const record=knownHostRecord(host,port,directory);
   if(record?.fingerprint===fingerprint&&record.superseded?.includes(expected))expected=undefined;
