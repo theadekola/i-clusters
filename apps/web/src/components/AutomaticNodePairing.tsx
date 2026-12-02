@@ -22,6 +22,7 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  const identityReady=!temperature||kind!=='proxmox'||identityStatus==='verified'||identityStatus==='unverified'&&verifiedPin.trim()===fingerprint&&!!fingerprint;
  const useSavedAccess=temperature&&kind==='proxmox'&&target?.hasSavedAccess&&!freshCredentials&&!resumeJob;
  const [installDocker,setInstallDocker]=useState(false);
+ const [installMonitoringTools,setInstallMonitoringTools]=useState(false);
  const [agentSetupOpen,setAgentSetupOpen]=useState(false),[agentBusy,setAgentBusy]=useState(false);
  const endpoint='/node-agents/'+(kind==='docker'?'automatic-docker-pairing':'automatic-pairing');
  const secure=window.location.protocol==='https:',busy=submitting||['connecting','checking','installing','verifying'].includes(job?.state),alive=useRef(true);
@@ -46,7 +47,7 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
    const key=useKey&&keyFile?{privateKey:await keyFile.text(),keyPassphrase:keyPassphrase||undefined}:undefined;
    if(!alive.current)return;
    clearCredentials();
-   const body=JSON.stringify(useSavedAccess?{node,connectionId:target.connectionId,confirm:true,useSavedAccess:true}:{resumeJob,installDocker,node,host:target.host,port:Number(port),username,
+   const body=JSON.stringify(useSavedAccess?{node,connectionId:target.connectionId,confirm:true,useSavedAccess:true,installMonitoringTools}:{resumeJob,installDocker,installMonitoringTools,node,host:target.host,port:Number(port),username,
     ...(needsPassword?{password}:{}),...key,fingerprint,connectionId:target.connectionId,confirm:true,verified:true});
    const result=await api(endpoint,{method:'POST',cache:'no-store',body});
    if(alive.current)setJob(result.job);
@@ -93,6 +94,7 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  {!job&&<><p className="cluster-wide muted ssh-host-status" role="status">{checking?'Checking SSH host identity automatically…':!fingerprint?'SSH host verification is required before continuing.':'SSH host key checked automatically.'}</p>{!fingerprint&&!checking&&<button type="button" className="btn secondary small" disabled={busy||!secure} onClick={()=>setRetry(v=>v+1)} aria-label="Retry SSH verification">Retry SSH verification</button>}</>}
  </>}
  {!job&&<>
+ {temperature&&kind==='proxmox'&&<label className="cluster-wide"><span><input type="checkbox" checked={installMonitoringTools} disabled={busy} onChange={e=>{setInstallMonitoringTools(e.target.checked);setConsent(false)}}/> Install smartmontools if missing (optional, requires package manager access).</span></label>}
  {kind==='docker'&&<label className="cluster-wide"><span><input type="checkbox" checked={installDocker} onChange={e=>setInstallDocker(e.target.checked)}/> Install Docker if missing on Debian or Ubuntu and start its service if needed.</span></label>}
  {temperature&&kind==='proxmox'&&!useSavedAccess&&fingerprint&&<div className="cluster-wide"><p>Observed SSH fingerprint: {fingerprint}</p>{identityStatus==='unverified'&&<label>Independently verified SSH fingerprint<input value={verifiedPin} autoComplete="off" onChange={e=>{setVerifiedPin(e.target.value);setConsent(false)}} placeholder="SHA256:…"/><small>Compare using the trusted server console or an existing trusted record. The network probe does not establish trust by itself.</small></label>}</div>}
  <label className="cluster-wide"><span><input aria-label="Approve automatic node pairing" type="checkbox" required checked={consent} disabled={busy||!!job} onChange={e=>setConsent(e.target.checked)}/> Install the connector and start its service on {node}.</span></label></>}</>}
