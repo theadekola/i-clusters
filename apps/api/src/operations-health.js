@@ -4,8 +4,16 @@ const number=(v,min,max)=>(typeof v==='number'||typeof v==='string'&&v!=='')&&Nu
 export const defaultThermalPolicy={enabled:false,system:85,drive:65};
 export function validateThermalPolicy(input){
  if(typeof input?.enabled!=='boolean'||!Number.isInteger(input.system)||input.system<40||input.system>110||!Number.isInteger(input.drive)||input.drive<30||input.drive>90)throw Object.assign(Error('Choose valid system (40–110°C) and drive (30–90°C) thresholds.'),{status:400});
- return {enabled:input.enabled,system:input.system,drive:input.drive};
+ const overrides=input.overrides??[];
+ if(!Array.isArray(overrides)||overrides.length>512)throw Object.assign(Error('Invalid temperature threshold overrides.'),{status:400});
+ const seen=new Set(),validated=overrides.map(row=>{
+  if(!row||typeof row.agent!=='string'||!/^[a-f0-9-]{36}$/.test(row.agent)||!['system','drive'].includes(row.kind)||typeof row.sensor!=='string'||!/^[a-f0-9]{64}$/.test(row.sensor)||!Number.isInteger(row.limit)||row.limit<(row.kind==='system'?40:30)||row.limit>(row.kind==='system'?110:90))throw Object.assign(Error('Invalid temperature threshold overrides.'),{status:400});
+  const key=[row.agent,row.kind,row.sensor].join(':');if(seen.has(key))throw Object.assign(Error('Invalid temperature threshold overrides.'),{status:400});seen.add(key);
+  return {agent:row.agent,kind:row.kind,sensor:row.sensor,limit:row.limit};
+ });
+ return {enabled:input.enabled,system:input.system,drive:input.drive,...(validated.length?{overrides:validated}:{})};
 }
+const thermalLimit=(policy,agent,kind,sensor)=>policy.overrides?.find(row=>row.agent===agent&&row.kind===kind&&row.sensor===sensor)?.limit??policy[kind];
 export function publicOperations(input,receivedAt=Date.now(),previous=null){
  if(!input||typeof input!=='object')return null;
  if(previous&&previous.sampledAt===input.sampledAt)return previous;
@@ -19,7 +27,7 @@ export function operationalConditions(view){
  const rows=[];
  for(const node of view.nodes.filter(n=>n.status==='current')){
   const add=(id,title,severity,details)=>rows.push({key:`operations:${node.id}:${id}`,connectorId:`operations:${node.id}`,provider:'hardware',source:node.name,title,severity,details});
-  if(view.thermalPolicy?.enabled&&Math.abs(Date.parse(view.sampledAt)-node.report.sampledAt*1000)<180000)for(const sensor of node.report.thermalSamples||[]){const limit=view.thermalPolicy[sensor.kind];if(sensor.value>=limit)add('thermal-limit:'+sensor.kind+':'+sensor.id,'Hardware temperature above configured limit','warning',sensor.label+' reports '+sensor.value+' °C; configured limit '+limit+' °C. Check manufacturer limits and cooling.');}
+  if(view.thermalPolicy?.enabled&&Math.abs(Date.parse(view.sampledAt)-node.report.sampledAt*1000)<180000)for(const sensor of node.report.thermalSamples||[]){const limit=thermalLimit(view.thermalPolicy,node.id,sensor.kind,sensor.id);if(sensor.value>=limit)add('thermal-limit:'+sensor.kind+':'+sensor.id,'Hardware temperature above configured limit','warning',sensor.label+' reports '+sensor.value+' °C; configured limit '+limit+' °C. Check manufacturer limits and cooling.');}
   for(const disk of node.report.disks)if(disk.healthy===false)add('disk:'+disk.name,'Disk health failure','critical',`${disk.name} reports a failed SMART health assessment. Protect data and inspect the disk.`);
   for(const ups of node.report.ups){const flags=ups.status.split(/\s+/);if(flags.includes('LB'))add('ups:'+ups.name,'UPS battery low','critical','Protect workloads and check the UPS shutdown policy.');else if(flags.includes('OB'))add('ups:'+ups.name,'UPS running on battery','warning','Mains power is unavailable. Check remaining runtime.');}
  }
@@ -38,7 +46,7 @@ export function operationalRecovery(alert,view){
  const suffix=alert.key?.slice(`operations:${node.id}:`.length);
  if(suffix?.startsWith('thermal-limit:')){
   if(!view.thermalPolicy?.enabled||!Number.isFinite(node.report.sampledAt)||!Number.isFinite(Date.parse(view.sampledAt))||Math.abs(Date.parse(view.sampledAt)-node.report.sampledAt*1000)>=180000)return false;
-  const [,kind,id]=suffix.split(':');return (node.report.thermalSamples||[]).some(s=>s.kind===kind&&s.id===id&&s.value<=view.thermalPolicy[kind]-3);
+  const [,kind,id]=suffix.split(':');return (node.report.thermalSamples||[]).some(s=>s.kind===kind&&s.id===id&&s.value<=thermalLimit(view.thermalPolicy,node.id,kind,id)-3);
  }
  if(suffix?.startsWith('disk:'))return node.report.disks.some(r=>r.name===suffix.slice(5)&&r.healthy===true);
  if(suffix?.startsWith('ups:'))return node.report.ups.some(r=>r.name===suffix.slice(4)&&r.status.split(/\s+/).includes('OL')&&!r.status.split(/\s+/).some(v=>['OB','LB'].includes(v)));

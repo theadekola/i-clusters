@@ -1,5 +1,5 @@
 import {DatabaseSync,backup} from 'node:sqlite';
-import {mkdirSync,mkdtempSync,chmodSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,chmodSync,readdirSync,lstatSync,rmSync,existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -24,13 +24,47 @@ function database(){
   return connection;
 }
 
+const backupDirectory=()=>path.join(process.env.DATA_DIR||fileURLToPath(new URL('../runtime',import.meta.url)),'recovery-backups');
 export async function backupMeasurements(){
- const directory=process.env.DATA_DIR||fileURLToPath(new URL('../runtime',import.meta.url));
- const parent=path.join(directory,'recovery-backups');mkdirSync(parent,{recursive:true,mode:0o700});chmodSync(parent,0o700);
+ const parent=backupDirectory();mkdirSync(parent,{recursive:true,mode:0o700});chmodSync(parent,0o700);
  const folder=mkdtempSync(path.join(parent,'measurements-'));chmodSync(folder,0o700);
  const target=path.join(folder,'measurements.sqlite');
- await backup(database(),target);chmodSync(target,0o600);
- return path.basename(folder);
+ try{await backup(database(),target);chmodSync(target,0o600);return path.basename(folder);}
+ catch(error){rmSync(folder,{recursive:true,force:true});throw error;}
+}
+function backupFile(id){
+ if(typeof id!=='string'||!/^measurements-[A-Za-z0-9]{6}$/.test(id))throw Object.assign(Error('Invalid measurement backup.'),{status:400});
+ const folder=path.join(backupDirectory(),id),file=path.join(folder,'measurements.sqlite');
+ if(!existsSync(file)||!lstatSync(folder).isDirectory()||!lstatSync(file).isFile())throw Object.assign(Error('Measurement backup not found.'),{status:404});
+ return file;
+}
+export function measurementBackups(){
+ if(!existsSync(backupDirectory()))return [];
+ return readdirSync(backupDirectory()).filter(id=>/^measurements-[A-Za-z0-9]{6}$/.test(id)).flatMap(id=>{
+  try{const stat=lstatSync(backupFile(id));return [{id,bytes:stat.size,createdAt:stat.mtime.toISOString()}];}catch{return [];}
+ }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+}
+export function inspectMeasurementBackup(id){
+ const file=backupFile(id),source=new DatabaseSync(file,{readOnly:true});
+ try{
+  const check=source.prepare('PRAGMA quick_check').get();
+  if(Object.values(check)[0]!=='ok')throw Object.assign(Error('Measurement backup integrity check failed.'),{status:409});
+  const summary=source.prepare('SELECT count(*) AS samples,min(time) AS firstSeen,max(time) AS lastSeen,count(DISTINCT agent) AS agents FROM samples').get();
+  return {id,...summary};
+ }finally{source.close();}
+}
+export async function restoreMeasurementBackup(id){
+ const file=backupFile(id);inspectMeasurementBackup(id);
+ const safetyBackup=await backupMeasurements(),db=database();
+ db.prepare('ATTACH DATABASE ? AS recovery_source').run(file);
+ try{
+  db.exec('BEGIN IMMEDIATE');
+  try{const result=db.prepare("INSERT OR IGNORE INTO main.samples SELECT agent,kind,sensor,time,label,value,secondary FROM recovery_source.samples WHERE kind IN ('system','drive','power','io')").run();db.exec('COMMIT');return {id,added:Number(result.changes),safetyBackup};}
+  catch(error){db.exec('ROLLBACK');throw error;}
+ }finally{db.exec('DETACH DATABASE recovery_source');}
+}
+export function deleteMeasurementBackup(id){
+ const file=backupFile(id);rmSync(file);return {id,deleted:true};
 }
 export function recordMeasurements(agent,rows,time=Date.now()){
   if(!rows.length)return;
@@ -78,7 +112,7 @@ export function physicalReportNodes(inventory,agents){
 export function temperatureReport(agents,query,enabled,now=Date.now(),power=false){
   const period=query.period||'day';
   if(!['day','week','month'].includes(period))throw Object.assign(Error('Invalid temperature report period'),{status:400});
-  const hosts=agents.map(({id,name,online,version,paired=true,pairingConflict})=>({id,name,online,version,paired,...(pairingConflict?{pairingConflict:true}:{})}));
+  const hosts=agents.map(({id,name,online,version,paired=true,pairingConflict,recoveryPending,recoveryExpiresAt,recoveryExpired})=>({id,name,online,version,paired,...(pairingConflict?{pairingConflict:true}:{}),...(recoveryPending||recoveryExpired?{recoveryPending:!!recoveryPending,recoveryExpiresAt,recoveryExpired:!!recoveryExpired}:{})}));
   const host=hosts.find(h=>h.id===query.host||'node:'+h.name===query.host)||(query.host?null:hosts[0]);
   if(query.host&&!host)throw Object.assign(Error('Connector not found'),{status:404});
   const result={enabled,hosts,host:host?.id||null,sensors:[],series:[],period,generatedAt:new Date(now).toISOString()};

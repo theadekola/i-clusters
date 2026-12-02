@@ -22,26 +22,37 @@ export function pairNode(code,name,kind='proxmox'){const digest=hash(String(code
  s.nodeAgents.push({id,...(pairing.pairingTarget?{pairingTarget}:{}),name:pairing.name||name,hostname:name,kind,...(pairing.monitoringOnly?{monitoringOnly:true}:{}),tokenHash:hash(token)});});pairing.id=id;return {id,token,kind,...(pairing.monitoringOnly?{monitoringOnly:true}:{})};}
 export function pairingStatus(code){const pairing=pairings.get(hash(String(code)));if(!pairing||pairing.expires<Date.now())fail('Pairing code expired or invalid',401);return {paired:!!pairing.id,id:pairing.id||null,kind:pairing.kind};}
 // Recovery stages a replacement credential while preserving the original agent ID.
+const recoveryLifetime=30*60*1000;
+const pendingRecovery=(agent,now=Date.now())=>!!agent.recoveryTokenHash&&Number.isFinite(agent.recoveryExpiresAt)&&agent.recoveryExpiresAt>now;
+const clearRecovery=agent=>{delete agent.recoveryTokenHash;delete agent.recoveryExpiresAt;};
 export function stageNodeRecovery(id,node){
  const agent=(get().nodeAgents||[]).find(n=>n.id===id&&n.kind==='proxmox'&&n.hostname===node);
  if(!agent||agentNodes().find(n=>n.id===id)?.online||updating.has(id)||[...jobs.values()].some(j=>j.agent===id))fail('Only an offline, idle, matching Proxmox connector can be recovered.',409);
+ if(pendingRecovery(agent))fail('Cancel or finish the pending connector recovery first.',409);
  const token=crypto.randomBytes(32).toString('hex');
- mutate(s=>{const n=s.nodeAgents.find(n=>n.id===id);n.recoveryTokenHash=hash(token);});
+ mutate(s=>{const n=s.nodeAgents.find(n=>n.id===id);n.recoveryTokenHash=hash(token);n.recoveryExpiresAt=Date.now()+recoveryLifetime;});
  return {id,token,kind:'proxmox',...(agent.monitoringOnly?{monitoringOnly:true}:{})};
 }
 export function cancelNodeRecovery(id,token){
  const agent=(get().nodeAgents||[]).find(n=>n.id===id);
- if(agent?.recoveryTokenHash===hash(token))mutate(s=>{delete s.nodeAgents.find(n=>n.id===id).recoveryTokenHash;});
+ if(agent?.recoveryTokenHash===hash(token))mutate(s=>{clearRecovery(s.nodeAgents.find(n=>n.id===id));});
+}
+export function cancelPendingNodeRecovery(id){
+ const agent=(get().nodeAgents||[]).find(n=>n.id===id&&n.kind==='proxmox');
+ if(!agent)fail('Paired connector not found',404);
+ if(updating.has(id)||[...jobs.values()].some(j=>j.agent===id))fail('Connector is busy',409);
+ if(agent.recoveryTokenHash)mutate(s=>clearRecovery(s.nodeAgents.find(n=>n.id===id)));
+ return {id,cancelled:true};
 }
 export function authenticateAgent(token){
  const digest=hash(String(token||'')),agents=get().nodeAgents||[];
  const current=agents.find(n=>n.tokenHash===digest);if(current)return current;
- const replacement=agents.find(n=>n.recoveryTokenHash===digest);
- if(!replacement)fail('Agent authentication rejected',401);
- mutate(s=>{const n=s.nodeAgents.find(n=>n.id===replacement.id);n.tokenHash=digest;delete n.recoveryTokenHash;});
+ const replacement=agents.find(n=>n.recoveryTokenHash===digest&&pendingRecovery(n));
+ if(!replacement||nodes.get(replacement.id)?.time>Date.now()-90000||updating.has(replacement.id))fail('Agent authentication rejected',401);
+ mutate(s=>{const n=s.nodeAgents.find(n=>n.id===replacement.id);n.tokenHash=digest;clearRecovery(n);});
  return get().nodeAgents.find(n=>n.id===replacement.id);
 }
-export function agentNodes(){return (get().nodeAgents||[]).map(({id,name,hostname=name,kind='proxmox',pairingTarget,monitoringOnly,recoveryTokenHash})=>{const report=nodes.get(id),node={id,name,hostname,kind,...(monitoringOnly?{monitoringOnly:true}:{}),...(recoveryTokenHash?{recoveryPending:true}:{}),...(pairingTarget?{pairingTarget}:{}),lastSeen:report?.lastSeen||null,hosts:report?.hosts||[],version:report?.version||1,revision:report?.revision||null,online:Date.now()-(report?.time||0)<90000};return {...node,update:connectorUpdateInfo(node)};});}
+export function agentNodes(){return (get().nodeAgents||[]).map(({id,name,hostname=name,kind='proxmox',pairingTarget,monitoringOnly,recoveryTokenHash,recoveryExpiresAt})=>{const report=nodes.get(id),node={id,name,hostname,kind,...(monitoringOnly?{monitoringOnly:true}:{}),...(recoveryTokenHash?{recoveryPending:pendingRecovery({recoveryTokenHash,recoveryExpiresAt}),recoveryExpiresAt:recoveryExpiresAt||null,recoveryExpired:!pendingRecovery({recoveryTokenHash,recoveryExpiresAt})}:{}),...(pairingTarget?{pairingTarget}:{}),lastSeen:report?.lastSeen||null,hosts:report?.hosts||[],version:report?.version||1,revision:report?.revision||null,online:Date.now()-(report?.time||0)<90000};return {...node,update:connectorUpdateInfo(node)};});}
 export function operationalNodes(){return agentNodes().map(n=>({...n,operations:nodes.get(n.id)?.operations||null}));}
 export function agentDiskReports(){return agentNodes().map(n=>({...n,disk:nodes.get(n.id)?.disk||null}));}
 export function agentNetworkReports(){return agentNodes().map(n=>({id:n.id,hostname:n.hostname,kind:n.kind,online:n.online,version:n.version,network:nodes.get(n.id)?.network||null}));}

@@ -75,11 +75,14 @@ export function permits(selection, method, url, body = {}, sub) {
       return ['cluster','vm','containers','network','backups'].every(area=>has(area+'.view'));
     if (/^\/docker(?:\/(?:hosts|events|container\/[^/]+\/logs|image\/[^/]+|volume\/[^/]+|volumes\/usage|network\/[^/]+))?$/.test(path))
       return has('containers.view') && has('network.view');
+    if(/^\/monitoring\/temperatures\/recovery-backups(?:\/[^/]+)?$/.test(path))return has('cluster.view')&&has('backups.view');
     if(path === '/monitoring/temperatures'||path === '/monitoring/temperatures/drives'||path === '/monitoring/temperatures/diagnostics'||path === '/monitoring/temperatures/alerts'||path === '/monitoring/temperatures/ssh-identity'||path === '/operations/power')return has('cluster.view');
     if (path === '/storage/datasets/guest-layout') return has('vm.edit');
     const rule = reads.find(([pattern]) => pattern.test(path));
     return !!rule && has(rule[1] + '.view');
   }
+  if(method==='POST'&&/^\/monitoring\/temperatures\/recovery-backups\/[^/]+\/(restore|delete)$/.test(path))return has('cluster.manage')&&has(path.endsWith('/delete')?'backups.delete':'backups.manage');
+  if(method==='POST'&&/^\/monitoring\/temperatures\/recovery\/[^/]+\/cancel$/.test(path))return has('cluster.manage')&&has('settings.edit');
   if(method==='POST'&&path==='/monitoring/temperatures/ssh-trust')return has('cluster.manage')&&has('settings.edit');
   if(method==='PUT'&&(path==='/monitoring/temperatures'||path==='/monitoring/temperatures/alerts'))return has('settings.edit');
   if (method === 'PUT' && path === '/product/preferences') return true;

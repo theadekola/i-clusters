@@ -14,6 +14,9 @@ export function hardwareIdentity(previous,hardware,now){
  const current={fingerprint:hardware.fingerprint,manufacturer:hardware.manufacturer,model:hardware.model,cpu:hardware.cpu,observedAt:new Date(now).toISOString()};
  return {current,previous:previous?.current||null};
 }
+export function needsDriveSnapshot(host,report,now=Date.now()){
+ return host.paired===false||!host.online||host.version<11||!(report?.sensors||[]).some(s=>s.kind==='drive'&&Number.isFinite(s.latest)&&now-s.lastSeen<=180000&&s.lastSeen<=now+60000);
+}
 export function hardwareDiagnostics({host,agent,report,identity,enabled,now=Date.now()}){
  const readings=report?.sensors||[],fresh=readings.filter(s=>host.online&&Number.isFinite(s.latest)&&now-s.lastSeen<=180000&&s.lastSeen<=now+60000);
  const operations=agent?.operations,operationalFresh=!!agent?.online&&operations&&Number.isFinite(operations.sampledAt)&&Math.abs(now-operations.sampledAt*1000)<180000;

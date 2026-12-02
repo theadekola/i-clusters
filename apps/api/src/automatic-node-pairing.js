@@ -8,7 +8,7 @@ import {deflateSync} from 'node:zlib';
 import {clusterConfig} from './cluster-config.js';
 import {pve} from './connectors.js';
 import {targetSSHHost} from './ssh-target.js';
-import {createPairing,pairNode,revokeAgent,agentNodes,stageNodeRecovery,cancelNodeRecovery} from './node-agents.js';
+import {createPairing,pairNode,revokeAgent,agentNodes,stageNodeRecovery,cancelNodeRecovery,cancelPendingNodeRecovery} from './node-agents.js';
 import {parseSSHPrivateKey,sshAuthentication,sshAuthenticationMessages,lxcRootLoginMessage} from './ssh-password.js';
 import {connectorSource,connectorRelease} from './connector-release.js';
 const script=readFileSync(new URL('./agent-assets/pair-node-ssh.py',import.meta.url),'utf8');
@@ -36,7 +36,7 @@ export function createAutomaticNodePairing({config=clusterConfig,query=pve,nodes
 if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/:/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/).test(node))throw fail('Select a valid Proxmox node.');return node};
  const controller=()=>{let url;try{url=new URL(origin())}catch{throw fail('Configure the controller WEB_ORIGIN as its reachable HTTPS address.',409)}if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw fail('Configure a reachable HTTPS controller origin without credentials or a path.',409);return url.origin+(process.env.ICLUSTERS_CLUSTER_PROFILE?'/api/cluster-profiles/'+process.env.ICLUSTERS_CLUSTER_PROFILE:'')};
  const readTarget=async node=>{nodeName(node);const c=config(),bound=binding(),resolved=resolveTarget?await resolveTarget(node,c):{host:await targetSSHHost('node:'+node,(path)=>query(path,{},c))};if(binding()!==bound)throw fail('The Proxmox connection changed. Reopen setup.',409);return {node,...resolved,port:22,connectionId:bound,controller:controller()}};
- const fresh=job=>nodes().some(n=>n.id===job.agentId&&(!job.recoveryId||!n.recoveryPending)&&(n.hostname===(job.hostname||job.node))&&readyHost(n)&&n.online&&n.version===connectorRelease.version&&n.revision===connectorRelease.revision&&Date.parse(n.lastSeen)>=Date.parse(job.startedAt));
+ const fresh=job=>nodes().some(n=>n.id===job.agentId&&(!job.recoveryId||!n.recoveryPending&&!n.recoveryExpired)&&(n.hostname===(job.hostname||job.node))&&readyHost(n)&&n.online&&n.version===connectorRelease.version&&n.revision===connectorRelease.revision&&Date.parse(n.lastSeen)>=Date.parse(job.startedAt));
  const read=id=>{
   const job=jobs.get(id);
   if(!job)throw fail('Installation status is no longer available. Check the node connector before retrying.',404);
@@ -106,7 +106,12 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
   if(!latest)return target;
   const job=read(latest.id);
   return job.state==='failed'?target:{...target,job};
- },status:read,async start(input){
+ },status:read,cancelRecovery(id){
+  if([...jobs.values()].some(j=>j.recoveryId===id&&running.has(j.node)))throw fail('Connector recovery is running.',409);
+  const result=cancelPendingNodeRecovery(id);
+  for(const job of jobs.values())if(job.recoveryId===id&&['interrupted','unverified'].includes(job.state)){recovery.delete(job);Object.assign(job,{state:'failed',message:'Connector recovery cancelled.'});}
+  return result;
+ },async start(input){
   if(input?.confirm!==true||input?.verified!==true)throw fail('Approve installation and verify the SSH host fingerprint.');nodeName(input.node);
   const useKey=input.privateKey!==undefined;
   const needsPassword=!useKey||input.username!=='root';
@@ -130,6 +135,7 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
   }
   const candidates=nodes().filter(n=>n.kind===kind&&(n.hostname===input.node||n.name===input.node));
   const recovering=kind==='proxmox'&&input.recoveryId&&candidates.length===1&&candidates[0].id===input.recoveryId&&candidates[0].hostname===input.node&&!candidates[0].online;
+  if(recovering&&!resumed&&candidates[0].recoveryPending)throw fail('Cancel or finish the pending connector recovery first.',409);
   if(input.recoveryId&&!recovering&&!resumed)throw fail('Select exactly one offline connector for recovery.',409);
   if(!resumed&&!recovering&&candidates.length)throw fail('This node already has a pairing. Recheck its existing connector or revoke it before a new installation.',409);
   if(!resumed&&assertAvailable){

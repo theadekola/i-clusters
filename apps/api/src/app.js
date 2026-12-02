@@ -23,7 +23,7 @@ import {dashboardHistory} from './dashboard-history.js';
 import {createReportPerformance} from './report-performance.js';
 import {createRecoveryTests} from './recovery-tests.js';
 import {defaultThermalPolicy,validateThermalPolicy,operationsView} from './operations-health.js';
-import {hardwareDiagnostics} from './hardware-monitoring.js';
+import {hardwareDiagnostics,needsDriveSnapshot} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
 import {sessionResponse,refreshCredential,browserSession} from './browser-sessions.js';
@@ -61,7 +61,7 @@ import {targetSSHHost} from './ssh-target.js';
 import {openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
-import {temperatureReport,physicalReportNodes} from './measurement-history.js';
+import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup} from './measurement-history.js';
 import {storagePerformance} from './storage-performance.js';
 import {shareInventory,shareWrite,detectedShare,shareProtocol} from './shares.js';
 import {snapshotInventory,guestSnapshot} from './snapshots.js';
@@ -484,8 +484,8 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/storage/snapshots/browse',async req=>{const id=required(req.query.id,'Snapshot');const list=await truenas('pool.snapshot.query',[[['id','=',id]]]);if(!list.some(s=>(s.id||s.name)===id))throw httpError('Snapshot not found',404);const split=id.lastIndexOf('@'),dataset=id.slice(0,split),name=id.slice(split+1);if(split<1||!name||/[\/\\]/.test(name)||['.','..'].includes(name))throw httpError('Invalid snapshot path');const root=await datasetRoot(dataset);return {path:`${root}/.zfs/snapshot/${name}`,entries:await truenas('filesystem.listdir',[`${root}/.zfs/snapshot/${name}`,[],{limit:200}])};});
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
  read('/monitoring/temperatures/drives',async req=>{
-  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&(host.paired===false||!host.online||host.version<11));
-  if(!node||get().thermalCollection===false)return {readings:[]};
+  const hosts=await sensorNodes(),node=hosts.find(host=>host.name===req.query.node);
+  if(!node||get().thermalCollection===false||!needsDriveSnapshot(node,temperatureReport(hosts,{host:node.id,period:'day'},true)))return {readings:[]};
   return driveTemperatures(node.name);
  });
  read('/monitoring/temperatures/ssh-identity',async req=>{
@@ -508,6 +508,20 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const current=await nodePairing.target(host.name);
   if(current.connectionId!==target.connectionId||current.host!==target.host)throw httpError('Proxmox connection changed.',409);
   return replaceSSHHostTrust(target.host,port,fingerprint,req.body.expected);
+ });
+ read('/monitoring/temperatures/recovery-backups',()=>({backups:measurementBackups()}),'owner');
+ read('/monitoring/temperatures/recovery-backups/:id',req=>inspectMeasurementBackup(req.params.id),'owner');
+ action('post','/monitoring/temperatures/recovery-backups/:id/restore','owner','monitoring.history.restore',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement history restoration over HTTPS.');
+  return restoreMeasurementBackup(req.params.id);
+ });
+ action('post','/monitoring/temperatures/recovery-backups/:id/delete','owner','monitoring.history.backup.delete',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement backup deletion over HTTPS.');
+  return deleteMeasurementBackup(req.params.id);
+ });
+ action('post','/monitoring/temperatures/recovery/:id/cancel','owner','monitoring.recovery.cancel',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve connector recovery cancellation over HTTPS.');
+  return nodePairing.cancelRecovery(req.params.id);
  });
  read('/monitoring/temperatures/alerts',()=>({...defaultThermalPolicy,...get().thermalAlertPolicy}));
  action('put','/monitoring/temperatures/alerts','owner','monitoring.temperature.alert-policy',req=>{
