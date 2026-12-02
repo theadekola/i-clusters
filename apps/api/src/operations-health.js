@@ -37,7 +37,7 @@ export function operationalRecovery(alert,view){
  const node=view?.nodes?.find(n=>alert.connectorId===`operations:${n.id}`);if(node?.status!=='current')return false;
  const suffix=alert.key?.slice(`operations:${node.id}:`.length);
  if(suffix?.startsWith('thermal-limit:')){
-  if(!view.thermalPolicy?.enabled||Math.abs(Date.parse(view.sampledAt)-node.report.sampledAt*1000)>=180000)return false;
+  if(!view.thermalPolicy?.enabled||!Number.isFinite(node.report.sampledAt)||!Number.isFinite(Date.parse(view.sampledAt))||Math.abs(Date.parse(view.sampledAt)-node.report.sampledAt*1000)>=180000)return false;
   const [,kind,id]=suffix.split(':');return (node.report.thermalSamples||[]).some(s=>s.kind===kind&&s.id===id&&s.value<=view.thermalPolicy[kind]-3);
  }
  if(suffix?.startsWith('disk:'))return node.report.disks.some(r=>r.name===suffix.slice(5)&&r.healthy===true);
