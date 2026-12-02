@@ -34,3 +34,19 @@ export function verifySSHHostKey(input,key){
  const fingerprint=sshKeyFingerprint(key);if(fingerprint!==input.fingerprint)return false;
  try{trustSSHHost(input.host,input.port||22,fingerprint);return true;}catch{return false;}
 }
+
+export function existingSSHHostPins(host,port,directory=process.env.DATA_DIR||'runtime'){
+ const pins=new Set(),endpoint=JSON.stringify([host.toLowerCase().replace(/^\[|\]$/g,''),Number(port)]);
+ const knownFile=path.join(directory,'ssh-known-hosts.json');
+ if(fs.existsSync(knownFile)){
+  const records=JSON.parse(fs.readFileSync(knownFile,'utf8'));
+  if(!records||Array.isArray(records)||typeof records!=='object')throw fail('SSH known-host records could not be read.');
+  if(records[endpoint]?.fingerprint)pins.add(records[endpoint].fingerprint);
+ }
+ const savedFile=path.join(directory,'ssh-connections.json');
+ if(fs.existsSync(savedFile)){
+  const saved=createClusterStore(savedFile,()=>process.env.JWT_SECRET,v=>v).read();
+  for(const value of Object.values(saved||{}))if(value.host?.toLowerCase()===host.toLowerCase()&&Number(value.port||22)===Number(port)&&value.fingerprint)pins.add(value.fingerprint);
+ }
+ return [...pins];
+}
