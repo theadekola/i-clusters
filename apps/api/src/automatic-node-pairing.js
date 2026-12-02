@@ -153,7 +153,7 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
    if(status.state!=='interrupted')throw fail('Automatic pairing is already running for this node.',409);
   }
   const candidates=nodes().filter(n=>n.kind===kind&&(n.hostname===input.node||n.name===input.node));
-  const original=nodes().find(n=>n.id===input.recoveryId&&n.kind==='proxmox');
+  const original=typeof input.recoveryId==='string'&&input.recoveryId?nodes().find(n=>n.id===input.recoveryId&&n.kind==='proxmox'):null;
   const recovering=kind==='proxmox'&&original&&!original.online&&!candidates.some(n=>n.id!==original.id)&&await canRename(original,input.node);
   if(running.has(input.node))throw fail('Automatic pairing is already running for this node.',409);
   if(recovering&&!resumed&&original.recoveryPending&&original.recoveryHostname!==input.node)throw fail('Cancel or finish the pending connector recovery first.',409);
