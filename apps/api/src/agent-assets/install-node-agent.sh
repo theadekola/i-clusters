@@ -17,7 +17,7 @@ if [[ ${1:-} == --update ]]; then
   backup=$(mktemp /usr/local/sbin/.iclusters-node-agent-backup.XXXXXX)
   trap 'rm -f "$next" "$backup"' EXIT
   curl --fail --silent --show-error --max-time 30 "$hub/api/node-agent/download" -o "$next"
-  python3 -c 'import ast,pathlib,sys; text=pathlib.Path(sys.argv[1]).read_text(); tree=ast.parse(text); compile(tree,sys.argv[1],"exec"); version=lambda tree: next(n.value.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="VERSION" for t in n.targets) and isinstance(n.value,ast.Constant) and type(n.value.value)==int); assert version(tree)>=version(ast.parse(pathlib.Path(sys.argv[2]).read_text()))>0, "Connector downgrade rejected"' "$next" "$agent"
+  python3 -c 'import ast,pathlib,sys; text=pathlib.Path(sys.argv[1]).read_text(); tree=ast.parse(text); compile(tree,sys.argv[1],"exec"); version=lambda tree: next(n.value.value for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="VERSION" for t in n.targets) and isinstance(n.value,ast.Constant) and type(n.value.value)==int); assert version(tree)>=max(9,version(ast.parse(pathlib.Path(sys.argv[2]).read_text()))), "Connector downgrade rejected"' "$next" "$agent"
   cp -p "$agent" "$backup"
   mv -f "$next" "$agent"
   if ! systemctl restart "$unit"; then
