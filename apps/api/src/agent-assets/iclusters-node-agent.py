@@ -540,7 +540,7 @@ def poll_once(config,reads,writes,completed,ready):
  pending_update,receipt=connector_update_receipt()
  nonce=uuid.uuid4().hex
  idle=reads.unfinished_tasks==0 and writes.unfinished_tasks==0
- try:response=post(config,'poll',{'connectorUpdatePending':pending_update,'connectorUpdateReceipt':receipt,'updateReady':idle,'updateNonce':nonce,'connectorUpdateError':AUTO_UPDATE_ERROR,'progress':progress,'version':VERSION,'revision':REVISION,'hosts':hosts,'results':results,'operations':operations,'disk':disk,**({'network':network} if network else {})})
+ try:response=post(config,'poll',{'connectorUpdatePending':pending_update,'connectorUpdateReceipt':receipt,'updateReady':idle,'updateNonce':nonce,'connectorUpdateError':AUTO_UPDATE_ERROR,'progress':progress,'version':VERSION,'revision':REVISION,'hostname':socket.gethostname().split('.')[0],'hosts':hosts,'results':results,'operations':operations,'disk':disk,**({'network':network} if network else {})})
  except Exception:
   for result in results:completed.put(result)
   with PULL_PROGRESS_LOCK:

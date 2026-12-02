@@ -72,7 +72,9 @@ test('recovery retains the original agent ID and only activates the new credenti
   assert.equal(replacement.id,old.id);assert.equal(replacement.monitoringOnly,true);
   assert.equal(a.agentNodes().find(n=>n.id===old.id).recoveryPending,true);
   assert.equal(a.authenticateAgent(old.token).id,old.id);
-  const recovered=a.authenticateAgent(replacement.token);
+  assert.throws(()=>a.authenticateAgent(replacement.token));
+  assert.throws(()=>a.authenticateAgent(replacement.token,{recoveryPoll:{hostname:'other',hosts:[],version:13,revision:'a'.repeat(64)}}));
+  const recovered=a.authenticateAgent(replacement.token,{recoveryPoll:{hostname:'recovery-node',hosts:[],version:13,revision:'a'.repeat(64)}});
   assert.throws(()=>a.authenticateAgent(old.token));
   assert.equal(recovered.id,old.id);
   assert.equal(a.agentNodes().filter(n=>n.id===old.id).length,1);
@@ -82,4 +84,21 @@ test('recovery retains the original agent ID and only activates the new credenti
   assert.throws(()=>a.stageNodeRecovery(old.id,'recovery-node'),{status:409});
   assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR,'live-state.json'),'utf8').includes(replacement.token));
  }finally{a.revokeAgent(old.id)}
+});
+test('recovery expires, cannot silently overwrite a pending credential, and renaming preserves the ID',()=>{
+ const old=a.pairNode(a.createPairing().code,'old-node'),clock=Date.now;
+ try{
+  const replacement=a.stageNodeRecovery(old.id,'new-node','old-node');
+  assert.throws(()=>a.stageNodeRecovery(old.id,'new-node','old-node'),{status:409});
+  assert.equal(a.pendingNodeRecovery(old.id,'new-node').id,old.id);
+  Date.now=()=>clock()+31*60000;
+  const poll={hostname:'new-node',hosts:[],version:13,revision:'a'.repeat(64)};
+  assert.throws(()=>a.authenticateAgent(replacement.token,{recoveryPoll:poll}));
+  assert.equal(a.agentNodes().find(n=>n.id===old.id).recoveryExpired,true);
+  assert.equal(a.authenticateAgent(old.token).id,old.id);
+  a.cancelPendingNodeRecovery(old.id);Date.now=clock;
+  const next=a.stageNodeRecovery(old.id,'new-node','old-node');
+  assert.equal(a.authenticateAgent(next.token,{recoveryPoll:poll}).hostname,'new-node');
+  assert.equal(a.agentNodes().find(n=>n.id===old.id).id,old.id);
+ }finally{Date.now=clock;a.revokeAgent(old.id)}
 });

@@ -50,11 +50,11 @@ export function cancelPendingNodeRecovery(id){
  if(agent.recoveryTokenHash)mutate(s=>clearRecovery(s.nodeAgents.find(n=>n.id===id)));
  return {id,cancelled:true};
 }
-export function authenticateAgent(token){
+export function authenticateAgent(token,{recoveryPoll}={}){
  const digest=hash(String(token||'')),agents=get().nodeAgents||[];
  const current=agents.find(n=>n.tokenHash===digest);if(current)return current;
  const replacement=agents.find(n=>n.recoveryTokenHash===digest&&pendingRecovery(n));
- if(!replacement||nodes.get(replacement.id)?.time>Date.now()-90000||updating.has(replacement.id))fail('Agent authentication rejected',401);
+ if(!replacement||!recoveryPoll||recoveryPoll.hostname!==replacement.recoveryHostname||!Array.isArray(recoveryPoll.hosts)||recoveryPoll.hosts.length>500||!Number.isInteger(recoveryPoll.version)||recoveryPoll.version<13||!/^[a-f0-9]{64}$/.test(recoveryPoll.revision||'')||nodes.get(replacement.id)?.time>Date.now()-90000||updating.has(replacement.id))fail('Agent authentication rejected',401);
  mutate(s=>{const n=s.nodeAgents.find(n=>n.id===replacement.id);n.tokenHash=digest;if(n.recoveryHostname){if(n.name===n.hostname)n.name=n.recoveryHostname;n.hostname=n.recoveryHostname;}clearRecovery(n);});
  return get().nodeAgents.find(n=>n.id===replacement.id);
 }

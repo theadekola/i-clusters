@@ -77,6 +77,8 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
   const resolved=await readTarget(job.node);if(resolved.host!==input.host)throw fail('Host address changed. Reopen setup.',409);const base={mode:'probe',node:job.node,kind,resume:!!previous,installDocker:kind==='docker'&&input.installDocker===true,installMonitoringTools:kind==='proxmox'&&input.installMonitoringTools===true,url:controller(),ca:ca(),...(resolved.identity?{identity:resolved.identity}:{})};
   Object.assign(job,{state:'checking',message:'Checking the selected node, root access and controller HTTPS trust.'});
   if(job.resumePending&&!previous){
+   const original=nodes().find(n=>n.id===job.recoveryId);
+   if(!original||!await canRename(original,job.node)||binding()!==input.connectionId)throw fail('The selected node address or Proxmox connection changed. Reopen setup.',409);
    const pending=pendingRegistration(job.recoveryId,job.node);
    const result=await run(client,input.username,input.password,{...base,mode:'resume-recovery',...pending,revision:connectorRelease.revision});
    if(!result?.installed)throw fail('The node did not verify connector installation.',422);

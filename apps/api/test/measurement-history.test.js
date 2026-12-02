@@ -23,7 +23,7 @@ test('temperature reports preserve gaps, sensor identity, cluster isolation and 
   execFileSync(process.execPath,['--input-type=module','-e',`import {recordMeasurements} from ${JSON.stringify(url)};
    for(const [time,value] of [[${now}-300000,40],[${now}-60000,52]])recordMeasurements('first',[{kind:'system',id:'cpu',label:'Package',value}],time);
    recordMeasurements('second',[{kind:'drive',id:'nvme',label:'NVMe',value:35}],${now});`],{env:{...process.env,DATA_DIR:dir}});
-  const {temperatureReport,recordMeasurements,diskHistory,physicalReportNodes}=await import(url);
+  const {temperatureReport,recordMeasurements,diskHistory,physicalReportNodes,backupMeasurements,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup}=await import(url);
   for(const time of [now-300000,now-60000])recordMeasurements('first',[{kind:'io',id:'disk',label:'Physical disks',value:512,secondary:0}],time);
   const rates=diskHistory('first','day',now);
   assert.deepEqual(rates.map(p=>p.diskRead),[512,null,512]);
@@ -52,5 +52,18 @@ test('temperature reports preserve gaps, sensor identity, cluster isolation and 
   assert.equal(cpu.latest,52);assert.equal(cpu.minimum,40);assert.equal(cpu.maximum,52);
   assert.equal(cpu.points.filter(p=>p.value!==null).length,2);assert.ok(cpu.points.some(p=>p.value===null));
   assert.throws(()=>temperatureReport([{id:'first'}],{host:'second'},true),/not found/);
+  const archived=physicalReportNodes([{name:'new-node'}],[{id:'first',hostname:'old-node',kind:'proxmox'}]);
+  assert.equal(archived[1].registeredOnly,true);
+  assert.equal(temperatureReport(archived,{host:'first'},true,now).series.find(s=>s.kind==='system').latest,52);
+  const id=await backupMeasurements();
+  assert.equal(measurementBackups()[0].id,id);
+  assert.ok(inspectMeasurementBackup(id).samples>0);
+  recordMeasurements('first',[{kind:'system',id:'cpu',label:'Package',value:65}],now-60000);
+  const result=await restoreMeasurementBackup(id);
+  assert.equal(result.added,0);
+  assert.equal(temperatureReport(nodes,{},true,now).series.find(s=>s.kind==='system').latest,65);
+  assert.throws(()=>inspectMeasurementBackup('../invalid'),{status:400});
+  deleteMeasurementBackup(id);
+  assert.ok(measurementBackups().every(row=>row.id!==id));
  }finally{rmSync(dir,{recursive:true,force:true})}
 });

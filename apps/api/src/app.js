@@ -127,9 +127,9 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/node-agent/install',(req,res)=>res.sendFile(fileURLToPath(new URL('./agent-assets/install-node-agent.sh',import.meta.url))));
  app.get('/api/docker-agent/install',(req,res)=>res.sendFile(fileURLToPath(new URL('./agent-assets/install-docker-agent.sh',import.meta.url))));
  app.post('/api/node-agent/pair',loginLimiter,(req,res)=>res.json(pairNode(req.body.code,req.body.name,req.body.kind)));
- app.post('/api/node-agent/poll',(req,res,next)=>{req.nodeAgent=req.nodeAgent||authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));next();},agentPollLimiter,(req,res)=>{const result=pollAgent(req.nodeAgent,req.body);res.json({...result,collectTemperatures:req.nodeAgent.kind!=='docker'&&get().thermalCollection!==false,...autoConnectorUpdates.poll(req.nodeAgent,req.body,result)})});
+ app.post('/api/node-agent/poll',(req,res,next)=>{req.nodeAgent=req.nodeAgent||authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''),{recoveryPoll:req.body});next();},agentPollLimiter,(req,res)=>{const result=pollAgent(req.nodeAgent,req.body);res.json({...result,collectTemperatures:req.nodeAgent.kind!=='docker'&&get().thermalCollection!==false,...autoConnectorUpdates.poll(req.nodeAgent,req.body,result)})});
 
- app.post('/api/node-agent/setup-script',(req,res)=>{authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));res.json({script:readFileSync(new URL('./agent-assets/guest-docker-setup.sh',import.meta.url),'utf8')});});
+ app.post('/api/node-agent/setup-script',(req,res)=>{const agent=authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));if(agent.monitoringOnly)return res.sendStatus(403);res.json({script:readFileSync(new URL('./agent-assets/guest-docker-setup.sh',import.meta.url),'utf8')});});
  app.get('/api/auth/setup',async(req,res)=>{res.set('Cache-Control','no-store');res.json(await setupStatus(db));});
  app.post('/api/auth/register',loginLimiter,async(req,res)=>{
   res.set('Cache-Control','no-store');
@@ -191,8 +191,8 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/node-agents/:id/automatic-updates',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json(autoConnectorUpdates.status(req.params.id));});
  app.put('/api/node-agents/:id/automatic-updates',authorize('owner'),async(req,res)=>{const result=autoConnectorUpdates.configure(req.params.id,req.body,req.user);await audit(req,'connector.automatic-updates',req.params.id,{enabled:result.enabled},'success');res.json(result);});
  app.get('/api/node-agents/:id/update',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json({update:connectorUpdates.status(req.params.id)});});
- app.post('/api/node-agents/:id/update',authorize('owner'),async(req,res)=>{const update=connectorUpdates.request(req.params.id,req.body);res.locals.activityStatus='queued';await audit(req,'connector.update',req.params.id,{version:update.version,revision:update.revision},'queued');res.status(202).json({update});});
- app.post('/api/node-agents/:id/maintenance',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');const result=await connectionService.perform(req.params.id,req.body);await audit(req,'connection.'+result.action,req.params.id,{target:result.target,active:result.active},'success');res.json({result});});
+ app.post('/api/node-agents/:id/update',authorize('owner'),async(req,res)=>{if(!req.secure)throw httpError('Open i-Clusters over HTTPS before entering SSH credentials.',400);const update=connectorUpdates.request(req.params.id,req.body);res.locals.activityStatus='queued';await audit(req,'connector.update',req.params.id,{version:update.version,revision:update.revision},'queued');res.status(202).json({update});});
+ app.post('/api/node-agents/:id/maintenance',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)throw httpError('Open i-Clusters over HTTPS before entering SSH credentials.',400);const result=await connectionService.perform(req.params.id,req.body);await audit(req,'connection.'+result.action,req.params.id,{target:result.target,active:result.active},'success');res.json({result});});
  const savedNodeAccess=(req,target)=>{
   const saved=savedSSH(req.user.sub,'node:'+target.node);
   return saved?.host===target.host&&saved.password&&/^SHA256:[A-Za-z0-9+/]{43}$/.test(saved.fingerprint||'')&&existingSSHHostPins(saved.host,saved.port||22).every(pin=>pin===saved.fingerprint)?saved:null;
@@ -771,7 +771,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/operations/performance',()=>reportPerformance.snapshot(),'admin');
  read('/operations/health',()=>operationsView(operationalNodes()),'admin');
  action('post','/operations/:id/network-check','owner','network.diagnose',req=>operationalAction(req.params.id,{action:'network-check'}));
- action('post','/operations/:id/tools','owner','host.monitoring-tools.install',req=>connectionService.perform(req.params.id,{...req.body,action:'monitoring-tools',target:'node'}));
+ action('post','/operations/:id/tools','owner','host.monitoring-tools.install',req=>{if(!req.secure)throw httpError('Open i-Clusters over HTTPS before entering SSH credentials.',400);return connectionService.perform(req.params.id,{...req.body,action:'monitoring-tools',target:'node'});});
  read('/diagnostics',req=>providerDiagnostics({hostId:typeof req.query.dockerHost==='string'?req.query.dockerHost:undefined}),'owner');
  read('/configuration/:service',req=>configuration.publicConfig(req.params.service),'owner');
  action('put','/configuration/:service','owner','configuration.save',req=>configuration.save(req.params.service,req.body));

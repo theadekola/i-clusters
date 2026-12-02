@@ -36,3 +36,13 @@ test('SSH identity probe rejects host key before authentication',async()=>{
  const observed=await probeSSHIdentity('192.0.2.1',22,{clientFactory:()=>new FakeClient()});
  assert.match(observed,/^SHA256:[A-Za-z0-9+/]{43}$/);
 });
+
+test('SMART fallback covers an online connector with stale or partial drive coverage',async()=>{
+ const {needsDriveSnapshot}=await import('../src/hardware-monitoring.js');
+ const host={name:'node',paired:true,online:true,version:13},now=1000000,report={sensors:[{kind:'drive',latest:40,lastSeen:now-1000}]};
+ assert.equal(needsDriveSnapshot(host,report,now,1),false);
+ assert.equal(needsDriveSnapshot(host,report,now,2),true);
+ assert.equal(needsDriveSnapshot(host,{sensors:[]},now),true);
+ assert.equal(needsDriveSnapshot(host,report,now+180000),true);
+ assert.equal(needsDriveSnapshot({...host,registeredOnly:true},{sensors:[]},now),false);
+});

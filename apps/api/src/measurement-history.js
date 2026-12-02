@@ -1,5 +1,5 @@
 import {DatabaseSync,backup} from 'node:sqlite';
-import {mkdirSync,mkdtempSync,chmodSync,readdirSync,lstatSync,rmSync,existsSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,chmodSync,readdirSync,lstatSync,rmSync,existsSync,renameSync,rmdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -27,9 +27,9 @@ function database(){
 const backupDirectory=()=>path.join(process.env.DATA_DIR||fileURLToPath(new URL('../runtime',import.meta.url)),'recovery-backups');
 export async function backupMeasurements(){
  const parent=backupDirectory();mkdirSync(parent,{recursive:true,mode:0o700});chmodSync(parent,0o700);
- const folder=mkdtempSync(path.join(parent,'measurements-'));chmodSync(folder,0o700);
+ const folder=mkdtempSync(path.join(parent,'pending-'));chmodSync(folder,0o700);
  const target=path.join(folder,'measurements.sqlite');
- try{await backup(database(),target);chmodSync(target,0o600);return path.basename(folder);}
+ try{await backup(database(),target);chmodSync(target,0o600);const id='measurements-'+path.basename(folder).slice('pending-'.length);renameSync(folder,path.join(parent,id));return id;}
  catch(error){rmSync(folder,{recursive:true,force:true});throw error;}
 }
 function backupFile(id){
@@ -53,7 +53,13 @@ export function inspectMeasurementBackup(id){
   return {id,...summary};
  }finally{source.close();}
 }
+const busyBackups=new Set();
 export async function restoreMeasurementBackup(id){
+ if(busyBackups.has(id))throw Object.assign(Error('Measurement backup operation is already running.'),{status:409});
+ busyBackups.add(id);
+ try{return await mergeMeasurementBackup(id);}finally{busyBackups.delete(id);}
+}
+async function mergeMeasurementBackup(id){
  const file=backupFile(id);inspectMeasurementBackup(id);
  const safetyBackup=await backupMeasurements(),db=database();
  db.prepare('ATTACH DATABASE ? AS recovery_source').run(file);
@@ -64,7 +70,8 @@ export async function restoreMeasurementBackup(id){
  }finally{db.exec('DETACH DATABASE recovery_source');}
 }
 export function deleteMeasurementBackup(id){
- const file=backupFile(id);rmSync(file);return {id,deleted:true};
+ if(busyBackups.has(id))throw Object.assign(Error('Measurement backup operation is already running.'),{status:409});
+ const file=backupFile(id);rmSync(file);try{rmdirSync(path.dirname(file));}catch{}return {id,deleted:true};
 }
 export function recordMeasurements(agent,rows,time=Date.now()){
   if(!rows.length)return;

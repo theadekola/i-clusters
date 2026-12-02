@@ -32,3 +32,14 @@ test('temperature notifications require opted-in fresh readings and resolve only
  assert.equal(operationalConditions(make(90,now/1000-300)).length,0);
  assert.equal(operationalConditions({...hot,thermalPolicy:{...policy,enabled:false}}).length,0);
 });
+test('sensor overrides stay bound to agent and sensor identity and apply to measured recovery',async()=>{
+ const {validateThermalPolicy}=await import('../src/operations-health.js');
+ const now=Date.now(),agent='12345678-1234-1234-1234-123456789abc',sensor='a'.repeat(64);
+ const base={enabled:true,system:85,drive:65,overrides:[{agent,kind:'system',sensor,limit:70}]},policy=validateThermalPolicy(base);
+ assert.throws(()=>validateThermalPolicy({...base,overrides:[...base.overrides,...base.overrides]}));
+ const view=value=>operationsView([{id:agent,name:'node',online:true,version:13,operations:publicOperations({sampledAt:now/1000,thermalSamples:[{id:sensor,kind:'system',label:'CPU',value}]},now)}],now,policy);
+ const alert=operationalConditions(view(75))[0];assert.ok(alert);
+ assert.equal(operationalRecovery(alert,view(69)),false);
+ assert.equal(operationalRecovery(alert,view(67)),true);
+ assert.equal(operationalConditions({...view(75),thermalPolicy:{...policy,overrides:[]}}).length,0);
+});

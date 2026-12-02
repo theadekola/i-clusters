@@ -45,10 +45,12 @@ def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.ge
             if response.status!=200: raise RuntimeError('controller-unreachable')
     config=root/'etc/iclusters-node-agent.json';agent=root/'usr/local/sbin/iclusters-node-agent.py';unit=root/'etc/systemd/system/iclusters-node-agent.service'
     if payload.get('mode')=='resume-recovery' and not docker:
+        if (root/'etc/homecloud-node-agent.json').exists() or (root/'etc/systemd/system/homecloud-node-agent.service').exists(): raise RuntimeError('already-installed')
         if any(p.is_symlink() or not p.is_file() for p in (config,agent,unit)): raise RuntimeError('already-installed')
         paired=json.loads(config.read_bytes())
         if paired.get('id')!=payload.get('id') or paired.get('url')!=payload['url'] or paired.get('kind')!='proxmox' or bool(paired.get('monitoringOnly'))!=bool(payload.get('monitoringOnly')) or not hmac.compare_digest(hashlib.sha256(str(paired.get('token','')).encode()).hexdigest(),payload.get('tokenHash','')): raise RuntimeError('already-installed')
         if hashlib.sha256(agent.read_bytes()).hexdigest()!=payload.get('revision'): raise RuntimeError('source-mismatch')
+        if 'ExecStart=/usr/bin/python3 /usr/local/sbin/iclusters-node-agent.py' not in unit.read_text().splitlines(): raise RuntimeError('already-installed')
         if run(['systemctl','start','iclusters-node-agent.service'],capture_output=True,timeout=30).returncode: raise RuntimeError('service-failed')
         return {'installed':True}
     protected=[root/'etc/homecloud-node-agent.json',root/'etc/systemd/system/homecloud-node-agent.service']
