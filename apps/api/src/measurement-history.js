@@ -42,7 +42,17 @@ export function measurementBackups(){
  if(!existsSync(backupDirectory()))return [];
  return readdirSync(backupDirectory()).filter(id=>/^measurements-[A-Za-z0-9]{6}$/.test(id)).flatMap(id=>{
   try{const stat=lstatSync(backupFile(id));return [{id,bytes:stat.size,createdAt:stat.mtime.toISOString()}];}catch{return [];}
- }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id));
+}
+export function measurementRetention(days=90,keep=5,now=Date.now()){
+ if(!Number.isInteger(days)||days<7||days>3650||!Number.isInteger(keep)||keep<1||keep>100)throw Object.assign(Error('Invalid measurement backup retention.'),{status:400});
+ const backups=measurementBackups();return {days,keep,eligible:backups.slice(keep).filter(row=>Date.parse(row.createdAt)<now-days*day&&!busyBackups.has(row.id))};
+}
+export function pruneMeasurementBackups(days,keep,ids){
+ if(!Array.isArray(ids)||ids.length>1000||new Set(ids).size!==ids.length)throw Object.assign(Error('Invalid measurement backup retention.'),{status:400});
+ const preview=measurementRetention(days,keep),eligible=preview.eligible.map(row=>row.id);
+ if(ids.length!==eligible.length||ids.some(id=>!eligible.includes(id)))throw Object.assign(Error('Measurement backup selection changed. Refresh before deleting.'),{status:409});
+ return {deleted:ids.map(id=>deleteMeasurementBackup(id).id)};
 }
 export function inspectMeasurementBackup(id){
  const file=backupFile(id),source=new DatabaseSync(file,{readOnly:true});

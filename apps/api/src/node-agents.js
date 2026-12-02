@@ -2,7 +2,7 @@ import {hardwareIdentity} from './hardware-monitoring.js';
 import {recordMeasurements} from './measurement-history.js';
 import {recordDiskReport} from './disk-telemetry.js';
 import {publicOperations,validateOperationalAction} from './operations-health.js';
-import {connectorUpdateInfo} from './connector-release.js';
+import {connectorUpdateInfo,connectorRelease} from './connector-release.js';
 import crypto from 'node:crypto';
 import {acceptNetworkReport} from './network-telemetry.js';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -24,20 +24,20 @@ export function pairingStatus(code){const pairing=pairings.get(hash(String(code)
 // Recovery stages a replacement credential while preserving the original agent ID.
 const recoveryLifetime=30*60*1000;
 const pendingRecovery=(agent,now=Date.now())=>!!agent.recoveryTokenHash&&Number.isFinite(agent.recoveryExpiresAt)&&agent.recoveryExpiresAt>now;
-const clearRecovery=agent=>{delete agent.recoveryTokenHash;delete agent.recoveryExpiresAt;delete agent.recoveryHostname;};
+const clearRecovery=agent=>{delete agent.recoveryTokenHash;delete agent.recoveryExpiresAt;delete agent.recoveryHostname;delete agent.recoveryRevision;delete agent.recoveryVersion;};
 export function stageNodeRecovery(id,node,previousHostname=node){
  const agents=get().nodeAgents||[],agent=agents.find(n=>n.id===id&&n.kind==='proxmox'&&n.hostname===previousHostname);
  if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(node)||agents.some(n=>n.id!==id&&n.kind==='proxmox'&&(n.hostname===node||n.hostname?.split('.')[0]===node)))fail('Select exactly one offline connector for recovery.',409);
  if(!agent||agentNodes().find(n=>n.id===id)?.online||updating.has(id)||[...jobs.values()].some(j=>j.agent===id))fail('Only an offline, idle, matching Proxmox connector can be recovered.',409);
  if(pendingRecovery(agent))fail('Cancel or finish the pending connector recovery first.',409);
  const token=crypto.randomBytes(32).toString('hex');
- mutate(s=>{const n=s.nodeAgents.find(n=>n.id===id);n.recoveryTokenHash=hash(token);n.recoveryExpiresAt=Date.now()+recoveryLifetime;n.recoveryHostname=node;});
+ mutate(s=>{const n=s.nodeAgents.find(n=>n.id===id);n.recoveryTokenHash=hash(token);n.recoveryExpiresAt=Date.now()+recoveryLifetime;n.recoveryHostname=node;n.recoveryRevision=connectorRelease.revision;n.recoveryVersion=connectorRelease.version;});
  return {id,token,kind:'proxmox',...(agent.monitoringOnly?{monitoringOnly:true}:{})};
 }
 export function pendingNodeRecovery(id,node){
  const agent=(get().nodeAgents||[]).find(n=>n.id===id&&n.kind==='proxmox');
  if(!agent||!pendingRecovery(agent)||agent.recoveryHostname!==node||agentNodes().find(n=>n.id===id)?.online||updating.has(id))fail('Cancel or finish the pending connector recovery first.',409);
- return {id,tokenHash:agent.recoveryTokenHash,kind:'proxmox',...(agent.monitoringOnly?{monitoringOnly:true}:{})};
+ return {id,tokenHash:agent.recoveryTokenHash,revision:agent.recoveryRevision||connectorRelease.revision,kind:'proxmox',...(agent.monitoringOnly?{monitoringOnly:true}:{})};
 }
 export function cancelNodeRecovery(id,token){
  const agent=(get().nodeAgents||[]).find(n=>n.id===id);
@@ -54,7 +54,7 @@ export function authenticateAgent(token,{recoveryPoll}={}){
  const digest=hash(String(token||'')),agents=get().nodeAgents||[];
  const current=agents.find(n=>n.tokenHash===digest);if(current)return current;
  const replacement=agents.find(n=>n.recoveryTokenHash===digest&&pendingRecovery(n));
- if(!replacement||!recoveryPoll||recoveryPoll.hostname!==replacement.recoveryHostname||!Array.isArray(recoveryPoll.hosts)||recoveryPoll.hosts.length>500||!Number.isInteger(recoveryPoll.version)||recoveryPoll.version<13||!/^[a-f0-9]{64}$/.test(recoveryPoll.revision||'')||nodes.get(replacement.id)?.time>Date.now()-90000||updating.has(replacement.id))fail('Agent authentication rejected',401);
+ if(!replacement||!recoveryPoll||recoveryPoll.hostname!==replacement.recoveryHostname||!Array.isArray(recoveryPoll.hosts)||recoveryPoll.hosts.length>500||recoveryPoll.version!==(replacement.recoveryVersion||connectorRelease.version)||recoveryPoll.revision!==(replacement.recoveryRevision||connectorRelease.revision)||recoveryPoll.hosts.some(h=>!h||typeof h!=='object'||!/^(node|qemu\/\d+|lxc\/\d+)$/.test(h.id||''))||!Array.isArray(recoveryPoll.results??[])||nodes.get(replacement.id)?.time>Date.now()-90000||updating.has(replacement.id))fail('Agent authentication rejected',401);
  mutate(s=>{const n=s.nodeAgents.find(n=>n.id===replacement.id);n.tokenHash=digest;if(n.recoveryHostname){if(n.name===n.hostname)n.name=n.recoveryHostname;n.hostname=n.recoveryHostname;}clearRecovery(n);});
  return get().nodeAgents.find(n=>n.id===replacement.id);
 }

@@ -81,6 +81,7 @@ export function permits(selection, method, url, body = {}, sub) {
     const rule = reads.find(([pattern]) => pattern.test(path));
     return !!rule && has(rule[1] + '.view');
   }
+  if(method==='POST'&&path==='/monitoring/temperatures/recovery-backups/retention')return has('cluster.manage')&&has('backups.delete');
   if(method==='POST'&&/^\/monitoring\/temperatures\/recovery-backups\/[^/]+\/(restore|delete)$/.test(path))return has('cluster.manage')&&has(path.endsWith('/delete')?'backups.delete':'backups.manage');
   if(method==='POST'&&/^\/monitoring\/temperatures\/recovery\/[^/]+\/cancel$/.test(path))return has('cluster.manage')&&has('settings.edit');
   if(method==='POST'&&path==='/monitoring/temperatures/ssh-trust')return has('cluster.manage')&&has('settings.edit');

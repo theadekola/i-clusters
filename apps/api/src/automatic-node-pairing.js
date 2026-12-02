@@ -80,7 +80,7 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
    const original=nodes().find(n=>n.id===job.recoveryId);
    if(!original||!await canRename(original,job.node)||binding()!==input.connectionId)throw fail('The selected node address or Proxmox connection changed. Reopen setup.',409);
    const pending=pendingRegistration(job.recoveryId,job.node);
-   const result=await run(client,input.username,input.password,{...base,mode:'resume-recovery',...pending,revision:connectorRelease.revision});
+   const result=await run(client,input.username,input.password,{...base,mode:'resume-recovery',...pending});
    if(!result?.installed)throw fail('The node did not verify connector installation.',422);
    installed=true;input.password='';client.end();
    Object.assign(job,{state:'verifying',message:'Connector started. Waiting for its first fresh heartbeat.'});

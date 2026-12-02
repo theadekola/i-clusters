@@ -61,7 +61,7 @@ import {targetSSHHost} from './ssh-target.js';
 import {openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
-import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup} from './measurement-history.js';
+import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup,measurementRetention,pruneMeasurementBackups} from './measurement-history.js';
 import {storagePerformance} from './storage-performance.js';
 import {shareInventory,shareWrite,detectedShare,shareProtocol} from './shares.js';
 import {snapshotInventory,guestSnapshot} from './snapshots.js';
@@ -324,7 +324,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    res.json({ok:true,cluster:publicCluster(clusterConfig())});
  });
  const connectionScope=()=>crypto.createHash('sha256').update(JSON.stringify([clusterConfig(),dockerConfig(),['truenas'].map(id=>configuration.resolve(id))])).digest('hex');
- const cachedReads=new Set(['/monitoring/temperatures/drives','/monitoring/temperatures/ssh-identity','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
+ const cachedReads=new Set(['/monitoring/temperatures/drives','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
  const forceRead=req=>req?.query?.refresh==='1'||req?.get?.('X-IClusters-Refresh')==='1';
  const sampleView=async req=>{if(!monitor.isRefreshing)return monitor.sample(forceRead(req));if(forceRead(req))void monitor.sample(true).catch(()=>{});const s=await monitor.sample();return {...s,refreshing:!!s.refreshing||monitor.isRefreshing()};};
  const read=(path,handler,role='viewer')=>app.get(`/api${path}`,authorize(role),async(req,res)=>{res.set('Cache-Control','no-store');if(!cachedReads.has(path))return res.json(await handler(req));const url=new URL(req.originalUrl,'http://local');url.searchParams.delete('refresh');url.searchParams.sort();const key=JSON.stringify([req.user?.sub,req.user?.role,req.user?.permissionKeys,connectionScope(),selectedAgentHost(),url.pathname+url.search]);res.json(await readCache.run(key,()=>handler(req),{force:forceRead(req),background:true}));});
@@ -510,6 +510,11 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   return replaceSSHHostTrust(target.host,port,fingerprint,req.body.expected);
  });
  read('/monitoring/temperatures/recovery-backups',()=>({backups:measurementBackups()}),'owner');
+ read('/monitoring/temperatures/recovery-backups/retention',req=>measurementRetention(Number(req.query.days??90),Number(req.query.keep??5)),'owner');
+ action('post','/monitoring/temperatures/recovery-backups/retention','owner','monitoring.history.backup.prune',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement backup deletion over HTTPS.');
+  return pruneMeasurementBackups(req.body.days,req.body.keep,req.body.ids);
+ });
  read('/monitoring/temperatures/recovery-backups/:id',req=>inspectMeasurementBackup(req.params.id),'owner');
  action('post','/monitoring/temperatures/recovery-backups/:id/restore','owner','monitoring.history.restore',req=>{
   if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement history restoration over HTTPS.');
