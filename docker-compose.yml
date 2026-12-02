@@ -52,7 +52,8 @@ services:
       - no-new-privileges:true
 
   redis:
-    image: redis:7.2-alpine
+    build:
+      context: ./deployment/redis
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
     networks: [telemetry]

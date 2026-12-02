@@ -102,17 +102,20 @@ export function diskHistory(agent,period,now){
 export function physicalReportNodes(inventory,agents){
   const nodes=agents.filter(agent=>agent.kind==='proxmox');
   if(!inventory)return nodes.map(agent=>({...agent,name:agent.hostname}));
-  return inventory.map(({name})=>{
+  const matched=new Set();
+  const current=inventory.map(({name})=>{
     const exact=nodes.filter(agent=>agent.hostname===name);
     const matches=exact.length?exact:nodes.filter(agent=>agent.hostname.split('.')[0]===name);
+    for(const match of matches)matched.add(match.id);
     return matches.length===1?{...matches[0],name}:{id:'node:'+name,name,paired:false,...(matches.length>1?{pairingConflict:true}:{})};
   });
+  return [...current,...nodes.filter(agent=>!matched.has(agent.id)).map(agent=>({...agent,name:agent.hostname,registeredOnly:true}))];
 }
 
 export function temperatureReport(agents,query,enabled,now=Date.now(),power=false){
   const period=query.period||'day';
   if(!['day','week','month'].includes(period))throw Object.assign(Error('Invalid temperature report period'),{status:400});
-  const hosts=agents.map(({id,name,online,version,paired=true,pairingConflict,recoveryPending,recoveryExpiresAt,recoveryExpired})=>({id,name,online,version,paired,...(pairingConflict?{pairingConflict:true}:{}),...(recoveryPending||recoveryExpired?{recoveryPending:!!recoveryPending,recoveryExpiresAt,recoveryExpired:!!recoveryExpired}:{})}));
+  const hosts=agents.map(({id,name,online,version,paired=true,pairingConflict,recoveryPending,recoveryExpiresAt,recoveryExpired,recoveryHostname,registeredOnly})=>({id,name,online,version,paired,...(pairingConflict?{pairingConflict:true}:{}),...(recoveryPending||recoveryExpired?{recoveryPending:!!recoveryPending,recoveryExpiresAt,recoveryHostname,recoveryExpired:!!recoveryExpired}:{}),...(registeredOnly?{registeredOnly:true}:{})}));
   const host=hosts.find(h=>h.id===query.host||'node:'+h.name===query.host)||(query.host?null:hosts[0]);
   if(query.host&&!host)throw Object.assign(Error('Connector not found'),{status:404});
   const result={enabled,hosts,host:host?.id||null,sensors:[],series:[],period,generatedAt:new Date(now).toISOString()};

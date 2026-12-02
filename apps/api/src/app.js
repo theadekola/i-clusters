@@ -485,14 +485,14 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
  read('/monitoring/temperatures/drives',async req=>{
   const hosts=await sensorNodes(),node=hosts.find(host=>host.name===req.query.node);
-  if(!node||get().thermalCollection===false||!needsDriveSnapshot(node,temperatureReport(hosts,{host:node.id,period:'day'},true)))return {readings:[]};
+  if(!node||node.registeredOnly||get().thermalCollection===false||!needsDriveSnapshot(node,temperatureReport(hosts,{host:node.id,period:'day'},true)))return {readings:[]};
   return driveTemperatures(node.name);
  });
  read('/monitoring/temperatures/ssh-identity',async req=>{
   const host=(await sensorNodes()).find(n=>n.name===req.query.node);
   if(!host)throw httpError('Proxmox node not found',404);
   const target=await nodePairing.target(host.name);
-  const saved=savedNodeAccess(req,target),port=Number(req.query.port??saved?.port??target.port??22);
+  const saved=savedSSH(req.user.sub,'node:'+target.node),port=Number(req.query.port??(saved?.host===target.host?saved.port:undefined)??target.port??22);
   if(!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH port');
   const pins=existingSSHHostPins(target.host,port),observed=await probeSSHIdentity(target.host,port);
   return {host:target.host,port,observed,expected:pins,status:classifySSHIdentity(observed,pins)};
