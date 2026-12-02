@@ -6,7 +6,7 @@ import RefreshButton from './RefreshButton';
 import {useEffect,useRef,useState} from 'react';
 import {api,setDockerHost} from '../api';
 import {ConnectionSuccess} from './UI';
-export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind='proxmox',temperature=false}:{kind?:'proxmox'|'docker';node:string;onComplete:()=>void;onBusy:(busy:boolean)=>void;onBack?:()=>void;temperature?:boolean}){
+export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind='proxmox',temperature=false,recoveryId}:{kind?:'proxmox'|'docker';node:string;onComplete:()=>void;onBusy:(busy:boolean)=>void;onBack?:()=>void;temperature?:boolean;recoveryId?:string}){
  const [target,setTarget]=useState<any>(null),[port,setPort]=useState('22'),[username,setUsername]=useState('root'),[password,setPassword]=useState(''),[fingerprint,setFingerprint]=useState(''),[consent,setConsent]=useState(false),[checking,setChecking]=useState(false),[error,setError]=useState(''),[job,setJob]=useState<any>(null),[submitting,setSubmitting]=useState(false),[retry,setRetry]=useState(0),[reading,setReading]=useState(false);
  const [authMethod,setAuthMethod]=useState('password'),[keyFile,setKeyFile]=useState<File|null>(null),[keyPassphrase,setKeyPassphrase]=useState('');
  const keyInput=useRef<HTMLInputElement>(null);
@@ -23,12 +23,13 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  const useSavedAccess=temperature&&kind==='proxmox'&&target?.hasSavedAccess&&!freshCredentials&&!resumeJob;
  const [installDocker,setInstallDocker]=useState(false);
  const [installMonitoringTools,setInstallMonitoringTools]=useState(false);
+ const [monitoringOnly,setMonitoringOnly]=useState(temperature);
  const [agentSetupOpen,setAgentSetupOpen]=useState(false),[agentBusy,setAgentBusy]=useState(false);
  const endpoint='/node-agents/'+(kind==='docker'?'automatic-docker-pairing':'automatic-pairing');
  const secure=window.location.protocol==='https:',busy=submitting||['connecting','checking','installing','verifying'].includes(job?.state),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  useEffect(()=>{onBusy(busy||agentBusy);return()=>onBusy(false)},[busy,agentBusy,onBusy]);
- useEffect(()=>{const controller=new AbortController();setReading(true);setTarget((previous:any)=>previous?.guestAgentSetup?previous:null);setFingerprint('');setConsent(false);setError('');api(endpoint+'/target?node='+encodeURIComponent(node)+(temperature?'&temperature=1':''),{signal:controller.signal}).then(r=>{if(!controller.signal.aborted){setTarget(r);if(!r.guestAgentSetup)setAgentSetupOpen(false);if(r.job?.id!==resumeJob||r.job?.state!=='interrupted')setJob(r.job||null)}}).catch(e=>{if(!controller.signal.aborted){setTarget(null);setError(e.message)}}).finally(()=>{if(!controller.signal.aborted)setReading(false)});return()=>controller.abort()},[node,retry,resumeJob]);
+ useEffect(()=>{const controller=new AbortController();setReading(true);setTarget((previous:any)=>previous?.guestAgentSetup?previous:null);setFingerprint('');setConsent(false);setError('');api(endpoint+'/target?node='+encodeURIComponent(node)+(temperature?'&temperature=1':'')+(recoveryId?'&recovery=1':''),{signal:controller.signal}).then(r=>{if(!controller.signal.aborted){setTarget(r);if(!r.guestAgentSetup)setAgentSetupOpen(false);if(r.job?.id!==resumeJob||r.job?.state!=='interrupted')setJob(r.job||null)}}).catch(e=>{if(!controller.signal.aborted){setTarget(null);setError(e.message)}}).finally(()=>{if(!controller.signal.aborted)setReading(false)});return()=>controller.abort()},[node,retry,resumeJob]);
  useEffect(()=>{setFingerprint('');setIdentityStatus('');setVerifiedPin('');setChecking(false);if(!target?.host||!secure||busy||job?.id||useSavedAccess)return;const controller=new AbortController();setChecking(true);const timer=setTimeout(()=>(temperature&&kind==='proxmox'?api('/monitoring/temperatures/ssh-identity?'+new URLSearchParams({node,port}),{signal:controller.signal}):api('/ssh/fingerprint',{method:'POST',signal:controller.signal,body:JSON.stringify({host:target.host,port,target:target.sshTarget||'node:'+node})})).then(r=>{if(!controller.signal.aborted){
    if(temperature&&kind==='proxmox'){
     setIdentityStatus(r.status);
@@ -47,7 +48,7 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
    const key=useKey&&keyFile?{privateKey:await keyFile.text(),keyPassphrase:keyPassphrase||undefined}:undefined;
    if(!alive.current)return;
    clearCredentials();
-   const body=JSON.stringify(useSavedAccess?{node,connectionId:target.connectionId,confirm:true,useSavedAccess:true,installMonitoringTools}:{resumeJob,installDocker,installMonitoringTools,node,host:target.host,port:Number(port),username,
+   const body=JSON.stringify(useSavedAccess?{node,connectionId:target.connectionId,confirm:true,useSavedAccess:true,installMonitoringTools,monitoringOnly,recoveryId}:{resumeJob,installDocker,installMonitoringTools,monitoringOnly,recoveryId,node,host:target.host,port:Number(port),username,
     ...(needsPassword?{password}:{}),...key,fingerprint,connectionId:target.connectionId,confirm:true,verified:true});
    const result=await api(endpoint,{method:'POST',cache:'no-store',body});
    if(alive.current)setJob(result.job);
@@ -74,7 +75,8 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  }
  if(kind==='docker'&&reading&&!job)return <><p role="status"><ReportLoading inline/>Checking Docker host access…</p>{back&&<div className="modal-actions">{back}</div>}</>;
  return <form className="form-grid automatic-node-pairing" onSubmit={submit}>
- <p className="cluster-wide">Install the connector on <b>{node}</b>. It runs as root and grants this controller access to manage Docker.</p>
+ <p className="cluster-wide">{recoveryId?<>Recover the offline connector on <b>{node}</b> using its existing ID and monitoring history. A replacement credential is activated when the connector authenticates. Existing files are never overwritten.</>:<>Install the connector on <b>{node}</b>. It runs as root to read physical sensors. {monitoringOnly?'Monitoring-only mode blocks guest and Docker management jobs.':'Full mode also grants Docker management access.'}</>}</p>
+ {temperature&&!recoveryId&&<label className="cluster-wide"><span><input type="checkbox" checked={monitoringOnly} disabled={busy||!!job} onChange={e=>{setMonitoringOnly(e.target.checked);setConsent(false)}}/> Monitoring only (no Docker or guest management)</span></label>}
  {temperature&&target?.hasSavedAccess&&!job&&<label className="cluster-wide"><span><input type="checkbox" checked={!freshCredentials} disabled={busy} onChange={e=>{setFreshCredentials(!e.target.checked);setConsent(false);setError('')}}/> Use saved SSH access</span></label>}
  {!useSavedAccess&&<p className="cluster-wide muted">{useKey?'Use a key authorized for this Linux account. A non-root account also needs its sudo password.':'Use a Linux root or sudo account. The password is used once.'}</p>}
  {!secure&&<p className="cluster-wide error" role="alert">Open i-Clusters over HTTPS before entering SSH credentials.</p>}
@@ -97,7 +99,7 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  {temperature&&kind==='proxmox'&&<label className="cluster-wide"><span><input type="checkbox" checked={installMonitoringTools} disabled={busy} onChange={e=>{setInstallMonitoringTools(e.target.checked);setConsent(false)}}/> Install smartmontools if missing (optional, requires package manager access).</span></label>}
  {kind==='docker'&&<label className="cluster-wide"><span><input type="checkbox" checked={installDocker} onChange={e=>setInstallDocker(e.target.checked)}/> Install Docker if missing on Debian or Ubuntu and start its service if needed.</span></label>}
  {temperature&&kind==='proxmox'&&!useSavedAccess&&fingerprint&&<div className="cluster-wide"><p>Observed SSH fingerprint: {fingerprint}</p>{identityStatus==='unverified'&&<label>Independently verified SSH fingerprint<input value={verifiedPin} autoComplete="off" onChange={e=>{setVerifiedPin(e.target.value);setConsent(false)}} placeholder="SHA256:…"/><small>Compare using the trusted server console or an existing trusted record. The network probe does not establish trust by itself.</small></label>}</div>}
- <label className="cluster-wide"><span><input aria-label="Approve automatic node pairing" type="checkbox" required checked={consent} disabled={busy||!!job} onChange={e=>setConsent(e.target.checked)}/> Install the connector and start its service on {node}.</span></label></>}</>}
+ <label className="cluster-wide"><span><input aria-label="Approve automatic node pairing" type="checkbox" required checked={consent} disabled={busy||!!job} onChange={e=>setConsent(e.target.checked)}/> {recoveryId?'Recover the existing offline connector':'Install the connector'} and start its service on {node}.</span></label></>}</>}
  {job&&<p role={job.state==='failed'?'alert':'status'} className={job.state==='failed'?'cluster-wide error':'cluster-wide'}>{!['completed','failed','unverified','interrupted'].includes(job.state)&&<ReportLoading inline/>}{job.message}</p>}{error&&<p role="alert" className="cluster-wide error">{error}</p>}
  <div className="action-row pairing-actions">{!job&&<><button type="submit" className="btn primary" aria-busy={!!(busy||checking)} disabled={!secure||busy||checking||!target?.host||!consent||(!useSavedAccess&&(!identityReady||!fingerprint||!username||(needsPassword&&!password)||(useKey&&!keyFile)))}>{busy?'Starting setup…':'Install, Pair & Verify Automatically'}</button><RefreshButton local indicator type="button" className="btn secondary" aria-busy={reading||checking} disabled={busy} onClick={()=>{setRetry(r=>r+1);clearCredentials()}}>Recheck Node</RefreshButton></>}
  {(job?.state==='failed'||job?.state==='interrupted')&&<button type="button" className="btn secondary" onClick={()=>{
