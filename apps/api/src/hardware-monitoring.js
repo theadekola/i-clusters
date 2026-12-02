@@ -15,7 +15,7 @@ export function hardwareIdentity(previous,hardware,now){
  return {current,previous:previous?.current||null};
 }
 export function hardwareDiagnostics({host,agent,report,identity,enabled,now=Date.now()}){
- const readings=report?.sensors||[],fresh=readings.filter(s=>Number.isFinite(s.latest)&&now-s.lastSeen<=180000&&s.lastSeen<=now+60000);
+ const readings=report?.sensors||[],fresh=readings.filter(s=>host.online&&Number.isFinite(s.latest)&&now-s.lastSeen<=180000&&s.lastSeen<=now+60000);
  const operations=agent?.operations,operationalFresh=!!agent?.online&&operations&&Number.isFinite(operations.sampledAt)&&Math.abs(now-operations.sampledAt*1000)<180000;
  const hardware=operationalFresh?operations.hardware||null:null;
  const status=host.paired===false?(host.pairingConflict?'conflict':'unpaired'):!host.online?'offline':host.version<11?'update-required':'online';
