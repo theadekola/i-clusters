@@ -23,7 +23,7 @@ import {dashboardHistory} from './dashboard-history.js';
 import {createReportPerformance} from './report-performance.js';
 import {createRecoveryTests} from './recovery-tests.js';
 import {defaultThermalPolicy,validateThermalPolicy,operationsView} from './operations-health.js';
-import {hardwareDiagnostics} from './hardware-monitoring.js';
+import {hardwareDiagnostics,needsDriveSnapshot} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
 import {sessionResponse,refreshCredential,browserSession} from './browser-sessions.js';
@@ -61,7 +61,7 @@ import {targetSSHHost} from './ssh-target.js';
 import {openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
-import {temperatureReport,physicalReportNodes} from './measurement-history.js';
+import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup,measurementRetention,pruneMeasurementBackups} from './measurement-history.js';
 import {storagePerformance} from './storage-performance.js';
 import {shareInventory,shareWrite,detectedShare,shareProtocol} from './shares.js';
 import {snapshotInventory,guestSnapshot} from './snapshots.js';
@@ -127,9 +127,9 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/node-agent/install',(req,res)=>res.sendFile(fileURLToPath(new URL('./agent-assets/install-node-agent.sh',import.meta.url))));
  app.get('/api/docker-agent/install',(req,res)=>res.sendFile(fileURLToPath(new URL('./agent-assets/install-docker-agent.sh',import.meta.url))));
  app.post('/api/node-agent/pair',loginLimiter,(req,res)=>res.json(pairNode(req.body.code,req.body.name,req.body.kind)));
- app.post('/api/node-agent/poll',(req,res,next)=>{req.nodeAgent=req.nodeAgent||authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));next();},agentPollLimiter,(req,res)=>{const result=pollAgent(req.nodeAgent,req.body);res.json({...result,collectTemperatures:req.nodeAgent.kind!=='docker'&&get().thermalCollection!==false,...autoConnectorUpdates.poll(req.nodeAgent,req.body,result)})});
+ app.post('/api/node-agent/poll',(req,res,next)=>{req.nodeAgent=req.nodeAgent||authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''),{recoveryPoll:req.body});next();},agentPollLimiter,(req,res)=>{const result=pollAgent(req.nodeAgent,req.body);res.json({...result,collectTemperatures:req.nodeAgent.kind!=='docker'&&get().thermalCollection!==false,...autoConnectorUpdates.poll(req.nodeAgent,req.body,result)})});
 
- app.post('/api/node-agent/setup-script',(req,res)=>{authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));res.json({script:readFileSync(new URL('./agent-assets/guest-docker-setup.sh',import.meta.url),'utf8')});});
+ app.post('/api/node-agent/setup-script',(req,res)=>{const agent=authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));if(agent.monitoringOnly)return res.sendStatus(403);res.json({script:readFileSync(new URL('./agent-assets/guest-docker-setup.sh',import.meta.url),'utf8')});});
  app.get('/api/auth/setup',async(req,res)=>{res.set('Cache-Control','no-store');res.json(await setupStatus(db));});
  app.post('/api/auth/register',loginLimiter,async(req,res)=>{
   res.set('Cache-Control','no-store');
@@ -191,8 +191,8 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/node-agents/:id/automatic-updates',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json(autoConnectorUpdates.status(req.params.id));});
  app.put('/api/node-agents/:id/automatic-updates',authorize('owner'),async(req,res)=>{const result=autoConnectorUpdates.configure(req.params.id,req.body,req.user);await audit(req,'connector.automatic-updates',req.params.id,{enabled:result.enabled},'success');res.json(result);});
  app.get('/api/node-agents/:id/update',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json({update:connectorUpdates.status(req.params.id)});});
- app.post('/api/node-agents/:id/update',authorize('owner'),async(req,res)=>{const update=connectorUpdates.request(req.params.id,req.body);res.locals.activityStatus='queued';await audit(req,'connector.update',req.params.id,{version:update.version,revision:update.revision},'queued');res.status(202).json({update});});
- app.post('/api/node-agents/:id/maintenance',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');const result=await connectionService.perform(req.params.id,req.body);await audit(req,'connection.'+result.action,req.params.id,{target:result.target,active:result.active},'success');res.json({result});});
+ app.post('/api/node-agents/:id/update',authorize('owner'),async(req,res)=>{if(!req.secure)throw httpError('Open i-Clusters over HTTPS before entering SSH credentials.',400);const update=connectorUpdates.request(req.params.id,req.body);res.locals.activityStatus='queued';await audit(req,'connector.update',req.params.id,{version:update.version,revision:update.revision},'queued');res.status(202).json({update});});
+ app.post('/api/node-agents/:id/maintenance',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)throw httpError('Open i-Clusters over HTTPS before entering SSH credentials.',400);const result=await connectionService.perform(req.params.id,req.body);await audit(req,'connection.'+result.action,req.params.id,{target:result.target,active:result.active},'success');res.json({result});});
  const savedNodeAccess=(req,target)=>{
   const saved=savedSSH(req.user.sub,'node:'+target.node);
   return saved?.host===target.host&&saved.password&&/^SHA256:[A-Za-z0-9+/]{43}$/.test(saved.fingerprint||'')&&existingSSHHostPins(saved.host,saved.port||22).every(pin=>pin===saved.fingerprint)?saved:null;
@@ -324,7 +324,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    res.json({ok:true,cluster:publicCluster(clusterConfig())});
  });
  const connectionScope=()=>crypto.createHash('sha256').update(JSON.stringify([clusterConfig(),dockerConfig(),['truenas'].map(id=>configuration.resolve(id))])).digest('hex');
- const cachedReads=new Set(['/monitoring/temperatures/drives','/monitoring/temperatures/ssh-identity','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
+ const cachedReads=new Set(['/monitoring/temperatures/drives','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
  const forceRead=req=>req?.query?.refresh==='1'||req?.get?.('X-IClusters-Refresh')==='1';
  const sampleView=async req=>{if(!monitor.isRefreshing)return monitor.sample(forceRead(req));if(forceRead(req))void monitor.sample(true).catch(()=>{});const s=await monitor.sample();return {...s,refreshing:!!s.refreshing||monitor.isRefreshing()};};
  const read=(path,handler,role='viewer')=>app.get(`/api${path}`,authorize(role),async(req,res)=>{res.set('Cache-Control','no-store');if(!cachedReads.has(path))return res.json(await handler(req));const url=new URL(req.originalUrl,'http://local');url.searchParams.delete('refresh');url.searchParams.sort();const key=JSON.stringify([req.user?.sub,req.user?.role,req.user?.permissionKeys,connectionScope(),selectedAgentHost(),url.pathname+url.search]);res.json(await readCache.run(key,()=>handler(req),{force:forceRead(req),background:true}));});
@@ -484,15 +484,15 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/storage/snapshots/browse',async req=>{const id=required(req.query.id,'Snapshot');const list=await truenas('pool.snapshot.query',[[['id','=',id]]]);if(!list.some(s=>(s.id||s.name)===id))throw httpError('Snapshot not found',404);const split=id.lastIndexOf('@'),dataset=id.slice(0,split),name=id.slice(split+1);if(split<1||!name||/[\/\\]/.test(name)||['.','..'].includes(name))throw httpError('Invalid snapshot path');const root=await datasetRoot(dataset);return {path:`${root}/.zfs/snapshot/${name}`,entries:await truenas('filesystem.listdir',[`${root}/.zfs/snapshot/${name}`,[],{limit:200}])};});
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
  read('/monitoring/temperatures/drives',async req=>{
-  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&(host.paired===false||!host.online||host.version<11));
-  if(!node||get().thermalCollection===false)return {readings:[]};
+  const hosts=await sensorNodes(),node=hosts.find(host=>host.name===req.query.node);
+  if(!node||node.registeredOnly||get().thermalCollection===false||!needsDriveSnapshot(node,temperatureReport(hosts,{host:node.id,period:'day'},true),Date.now(),operationalNodes().find(n=>n.id===node.id)?.operations?.driveCount))return {readings:[]};
   return driveTemperatures(node.name);
  });
  read('/monitoring/temperatures/ssh-identity',async req=>{
   const host=(await sensorNodes()).find(n=>n.name===req.query.node);
   if(!host)throw httpError('Proxmox node not found',404);
   const target=await nodePairing.target(host.name);
-  const saved=savedNodeAccess(req,target),port=Number(req.query.port??saved?.port??target.port??22);
+  const saved=savedSSH(req.user.sub,'node:'+target.node),port=Number(req.query.port??(saved?.host===target.host?saved.port:undefined)??target.port??22);
   if(!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH port');
   const pins=existingSSHHostPins(target.host,port),observed=await probeSSHIdentity(target.host,port);
   return {host:target.host,port,observed,expected:pins,status:classifySSHIdentity(observed,pins)};
@@ -509,6 +509,25 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   if(current.connectionId!==target.connectionId||current.host!==target.host)throw httpError('Proxmox connection changed.',409);
   return replaceSSHHostTrust(target.host,port,fingerprint,req.body.expected);
  });
+ read('/monitoring/temperatures/recovery-backups',()=>({backups:measurementBackups()}),'owner');
+ read('/monitoring/temperatures/recovery-backups/retention',req=>measurementRetention(Number(req.query.days??90),Number(req.query.keep??5)),'owner');
+ action('post','/monitoring/temperatures/recovery-backups/retention','owner','monitoring.history.backup.prune',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement backup deletion over HTTPS.');
+  return pruneMeasurementBackups(req.body.days,req.body.keep,req.body.ids);
+ });
+ read('/monitoring/temperatures/recovery-backups/:id',req=>inspectMeasurementBackup(req.params.id),'owner');
+ action('post','/monitoring/temperatures/recovery-backups/:id/restore','owner','monitoring.history.restore',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement history restoration over HTTPS.');
+  return restoreMeasurementBackup(req.params.id);
+ });
+ action('post','/monitoring/temperatures/recovery-backups/:id/delete','owner','monitoring.history.backup.delete',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve measurement backup deletion over HTTPS.');
+  return deleteMeasurementBackup(req.params.id);
+ });
+ action('post','/monitoring/temperatures/recovery/:id/cancel','owner','monitoring.recovery.cancel',req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve connector recovery cancellation over HTTPS.');
+  return nodePairing.cancelRecovery(req.params.id);
+ });
  read('/monitoring/temperatures/alerts',()=>({...defaultThermalPolicy,...get().thermalAlertPolicy}));
  action('put','/monitoring/temperatures/alerts','owner','monitoring.temperature.alert-policy',req=>{
   const policy=validateThermalPolicy(req.body);
@@ -520,7 +539,10 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const enabled=get().thermalCollection!==false,report=temperatureReport(hosts,{host:host.id,period:'day'},enabled);
   return hardwareDiagnostics({host,report,enabled,agent:operationalNodes().find(n=>n.id===host.id),identity:get().hardwareIdentities?.[host.id]});
  });
- read('/monitoring/temperatures',async req=>temperatureReport(await sensorNodes(),req.query,get().thermalCollection!==false));
+ read('/monitoring/temperatures',async req=>{
+  const hosts=await sensorNodes(),report=temperatureReport(hosts,req.query,get().thermalCollection!==false),host=hosts.find(n=>n.id===report.host);
+  return {...report,driveSnapshotRequired:!!host&&report.enabled&&needsDriveSnapshot(host,report,Date.now(),operationalNodes().find(n=>n.id===host.id)?.operations?.driveCount)};
+ });
  read('/operations/power',async req=>temperatureReport(await sensorNodes(),req.query,true,Date.now(),true),'admin');
  action('put','/monitoring/temperatures','admin','monitoring.temperature.collection',req=>{
   if(typeof req.body.enabled!=='boolean')throw httpError('Choose a collection state',400);
@@ -754,7 +776,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/operations/performance',()=>reportPerformance.snapshot(),'admin');
  read('/operations/health',()=>operationsView(operationalNodes()),'admin');
  action('post','/operations/:id/network-check','owner','network.diagnose',req=>operationalAction(req.params.id,{action:'network-check'}));
- action('post','/operations/:id/tools','owner','host.monitoring-tools.install',req=>connectionService.perform(req.params.id,{...req.body,action:'monitoring-tools',target:'node'}));
+ action('post','/operations/:id/tools','owner','host.monitoring-tools.install',req=>{if(!req.secure)throw httpError('Open i-Clusters over HTTPS before entering SSH credentials.',400);return connectionService.perform(req.params.id,{...req.body,action:'monitoring-tools',target:'node'});});
  read('/diagnostics',req=>providerDiagnostics({hostId:typeof req.query.dockerHost==='string'?req.query.dockerHost:undefined}),'owner');
  read('/configuration/:service',req=>configuration.publicConfig(req.params.service),'owner');
  action('put','/configuration/:service','owner','configuration.save',req=>configuration.save(req.params.service,req.body));

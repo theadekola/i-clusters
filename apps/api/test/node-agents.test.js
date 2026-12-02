@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'node-agents-'));
 const a=await import('../src/node-agents.js');
+const {connectorRelease}=await import('../src/connector-release.js');
 test('node pairing is single use, credentials are hashed, requests stay bound to the selected agent',async()=>{
  const pairing=a.createPairing(),node=a.pairNode(pairing.code,'pve-test');assert.throws(()=>a.pairNode(pairing.code,'pve-other'));assert.throws(()=>a.authenticateAgent('wrong'));
  const identity=a.authenticateAgent(node.token);assert.equal(identity.id,node.id);assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR,'live-state.json'),'utf8').includes(node.token));
@@ -72,7 +73,12 @@ test('recovery retains the original agent ID and only activates the new credenti
   assert.equal(replacement.id,old.id);assert.equal(replacement.monitoringOnly,true);
   assert.equal(a.agentNodes().find(n=>n.id===old.id).recoveryPending,true);
   assert.equal(a.authenticateAgent(old.token).id,old.id);
-  const recovered=a.authenticateAgent(replacement.token);
+  assert.throws(()=>a.authenticateAgent(replacement.token));
+  assert.throws(()=>a.authenticateAgent(replacement.token,{recoveryPoll:{hostname:'other',hosts:[],...connectorRelease}}));
+  assert.throws(()=>a.authenticateAgent(replacement.token,{recoveryPoll:{hostname:'recovery-node',hosts:[],...connectorRelease,revision:'a'.repeat(64)}}));
+  assert.throws(()=>a.authenticateAgent(replacement.token,{recoveryPoll:{hostname:'recovery-node',hosts:[null],...connectorRelease}}));
+  assert.equal(a.authenticateAgent(old.token).id,old.id);
+  const recovered=a.authenticateAgent(replacement.token,{recoveryPoll:{hostname:'recovery-node',hosts:[],...connectorRelease}});
   assert.throws(()=>a.authenticateAgent(old.token));
   assert.equal(recovered.id,old.id);
   assert.equal(a.agentNodes().filter(n=>n.id===old.id).length,1);
@@ -82,4 +88,21 @@ test('recovery retains the original agent ID and only activates the new credenti
   assert.throws(()=>a.stageNodeRecovery(old.id,'recovery-node'),{status:409});
   assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR,'live-state.json'),'utf8').includes(replacement.token));
  }finally{a.revokeAgent(old.id)}
+});
+test('recovery expires, cannot silently overwrite a pending credential, and renaming preserves the ID',()=>{
+ const old=a.pairNode(a.createPairing().code,'old-node'),clock=Date.now;
+ try{
+  const replacement=a.stageNodeRecovery(old.id,'new-node','old-node');
+  assert.throws(()=>a.stageNodeRecovery(old.id,'new-node','old-node'),{status:409});
+  assert.equal(a.pendingNodeRecovery(old.id,'new-node').id,old.id);
+  Date.now=()=>clock()+31*60000;
+  const poll={hostname:'new-node',hosts:[],...connectorRelease};
+  assert.throws(()=>a.authenticateAgent(replacement.token,{recoveryPoll:poll}));
+  assert.equal(a.agentNodes().find(n=>n.id===old.id).recoveryExpired,true);
+  assert.equal(a.authenticateAgent(old.token).id,old.id);
+  a.cancelPendingNodeRecovery(old.id);Date.now=clock;
+  const next=a.stageNodeRecovery(old.id,'new-node','old-node');
+  assert.equal(a.authenticateAgent(next.token,{recoveryPoll:poll}).hostname,'new-node');
+  assert.equal(a.agentNodes().find(n=>n.id===old.id).id,old.id);
+ }finally{Date.now=clock;a.revokeAgent(old.id)}
 });

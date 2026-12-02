@@ -13,7 +13,7 @@ def connector_path(root,relative):
 def connector_unit(root):
     return 'iclusters-node-agent.service' if (root/'etc/iclusters-node-agent.json').exists() or not (root/'etc/homecloud-node-agent.json').exists() else 'homecloud-node-agent.service'
 
-VERSION=12
+VERSION=13
 REVISION=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
 HOSTS=[]
 RESCAN=threading.Event()
@@ -303,18 +303,28 @@ def hardware_inventory(root=pathlib.Path('/')):
   except OSError:return ''
  manufacturer=read('sys/class/dmi/id/sys_vendor')
  model=read('sys/class/dmi/id/product_name')
- cpu=''
+ cpu='';vendor=''
  try:
   with (root/'proc/cpuinfo').open() as f:
    for line in f:
-    if line.startswith('model name') and ':' in line:
-     cpu=line.split(':',1)[1].strip()[:160];break
+    if line.startswith('vendor_id') and ':' in line:vendor=line.split(':',1)[1].strip()
+    if line.startswith('model name') and ':' in line:cpu=line.split(':',1)[1].strip()[:160]
+    if cpu and vendor:break
  except OSError:pass
  # Never transmit raw hardware identifiers.
  identity=[read('sys/class/dmi/id/'+name) for name in ('product_uuid','board_serial','product_serial')]
  identity=[value for value in identity if value and value.lower() not in ('none','unknown','default string','to be filled by o.e.m.','not specified','00000000-0000-0000-0000-000000000000','ffffffff-ffff-ffff-ffff-ffffffffffff')]
  fingerprint=hashlib.sha256(json.dumps([manufacturer,model,cpu,identity]).encode()).hexdigest() if manufacturer and model else None
- return {'manufacturer':manufacturer,'model':model,'cpu':cpu,'fingerprint':fingerprint,'tools':{name:shutil.which(name) is not None for name in ('smartctl','sensors','nvme','python3')}}
+ drivers=[]
+ for chip in sorted((root/'sys/class/hwmon').glob('hwmon*')):
+  name=read(str(chip.relative_to(root)/'name'))
+  if name and any(chip.glob('temp*_input')):drivers.append(name)
+ driver={'GenuineIntel':'coretemp','AuthenticAMD':'k10temp'}.get(vendor)
+ available=False
+ if driver:
+  try:available=subprocess.run(['modinfo',driver],capture_output=True,timeout=3).returncode==0
+  except (OSError,subprocess.TimeoutExpired):pass
+ return {'manufacturer':manufacturer,'model':model,'cpu':cpu,'fingerprint':fingerprint,'sensorDrivers':sorted(set(drivers))[:64],'cpuDriver':driver,'cpuDriverAvailable':available,'tools':{name:shutil.which(name) is not None for name in ('smartctl','sensors','nvme','python3')}}
 def collect_operations():
  global DRIVE_OFFSET
  thermal=THERMAL_ENABLED
@@ -530,7 +540,7 @@ def poll_once(config,reads,writes,completed,ready):
  pending_update,receipt=connector_update_receipt()
  nonce=uuid.uuid4().hex
  idle=reads.unfinished_tasks==0 and writes.unfinished_tasks==0
- try:response=post(config,'poll',{'connectorUpdatePending':pending_update,'connectorUpdateReceipt':receipt,'updateReady':idle,'updateNonce':nonce,'connectorUpdateError':AUTO_UPDATE_ERROR,'progress':progress,'version':VERSION,'revision':REVISION,'hosts':hosts,'results':results,'operations':operations,'disk':disk,**({'network':network} if network else {})})
+ try:response=post(config,'poll',{'connectorUpdatePending':pending_update,'connectorUpdateReceipt':receipt,'updateReady':idle,'updateNonce':nonce,'connectorUpdateError':AUTO_UPDATE_ERROR,'progress':progress,'version':VERSION,'revision':REVISION,'hostname':socket.gethostname().split('.')[0],'hosts':hosts,'results':results,'operations':operations,'disk':disk,**({'network':network} if network else {})})
  except Exception:
   for result in results:completed.put(result)
   with PULL_PROGRESS_LOCK:

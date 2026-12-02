@@ -20,3 +20,5 @@ Developed by **The Adekola Team** · Current source release: **1.0.0**.
 | Policies and contribution | [Security](../SECURITY.md), [privacy](../PRIVACY.md), [terms](../TERMS.md), [contributing](../CONTRIBUTING.md), [notices](../THIRD_PARTY_NOTICES.md) |
 
 Operational tools: [Hardware, network diagnostics, recovery tests and mobile dashboard access](operations-and-remote-access.md).
+
+Hardware monitoring and recovery: [Temperature reports and safe connector recovery](hardware-monitoring.md).

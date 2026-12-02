@@ -18,9 +18,10 @@ const sample={sampledAt:new Date().toISOString(),services:[],alerts:[],docker:{h
 const providerForces=[],sampleForces=[];
 const app=createApp({authenticate:(req,res,next)=>{req.user={role:req.headers['x-role']||'owner'};next()},audit:async()=>{},
  monitor:{sample:async force=>{sampleForces.push(force);return sample},provider:async(provider,options)=>{providerForces.push({provider,force:options.force});return {data:provider==='docker'?{host:{hostname:'direct'},containers:[],images:[],volumes:[],networks:[]}: {info:{},pools:[],snapshots:[]},service:{status:'reachable'},sampledAt:new Date().toISOString()}},invalidate:async()=>{}},db:{query:async()=>({rows:[]})}});
+app.set('trust proxy',1);
 const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
 async function call(endpoint,host='',role='owner',method='GET'){
- const res=await fetch(`http://127.0.0.1:${server.address().port}/api${endpoint}`,{method,headers:{'X-IClusters-Docker-Host':host,'X-Role':role,'Content-Type':'application/json'},...(method==='GET'?{}:{body:'{"channel":"discord"}'})});return {status:res.status,body:await res.json()};
+ const res=await fetch(`http://127.0.0.1:${server.address().port}/api${endpoint}`,{method,headers:{'X-IClusters-Docker-Host':host,'X-Role':role,'Content-Type':'application/json','X-Forwarded-Proto':'https'},...(method==='GET'?{}:{body:'{"channel":"discord"}'})});return {status:res.status,body:await res.json()};
 }
 try{
  await test('Storage and Network select agent resources rather than the cached direct Engine',async()=>{

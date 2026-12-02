@@ -1,7 +1,7 @@
 """Fixed SSH bootstrap, scoped to one verified Proxmox node. Input is never shell text."""
 import re
 import urllib.error
-import ast,base64,fcntl,hashlib,json,os,pathlib,shutil,socket,ssl,subprocess,sys,tempfile,urllib.request,urllib.parse,zlib
+import ast,base64,fcntl,hashlib,hmac,json,os,pathlib,shutil,socket,ssl,subprocess,sys,tempfile,urllib.request,urllib.parse,zlib
 
 def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.gethostname,which=shutil.which,check_url=None):
     if os.geteuid()!=0: raise RuntimeError('root-required')
@@ -44,6 +44,15 @@ def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.ge
         with urllib.request.urlopen(payload['url']+'/api/health',context=context,timeout=15) as response:
             if response.status!=200: raise RuntimeError('controller-unreachable')
     config=root/'etc/iclusters-node-agent.json';agent=root/'usr/local/sbin/iclusters-node-agent.py';unit=root/'etc/systemd/system/iclusters-node-agent.service'
+    if payload.get('mode')=='resume-recovery' and not docker:
+        if (root/'etc/homecloud-node-agent.json').exists() or (root/'etc/systemd/system/homecloud-node-agent.service').exists(): raise RuntimeError('already-installed')
+        if any(p.is_symlink() or not p.is_file() for p in (config,agent,unit)): raise RuntimeError('already-installed')
+        paired=json.loads(config.read_bytes())
+        if paired.get('id')!=payload.get('id') or paired.get('url')!=payload['url'] or paired.get('kind')!='proxmox' or bool(paired.get('monitoringOnly'))!=bool(payload.get('monitoringOnly')) or not hmac.compare_digest(hashlib.sha256(str(paired.get('token','')).encode()).hexdigest(),payload.get('tokenHash','')): raise RuntimeError('already-installed')
+        if hashlib.sha256(agent.read_bytes()).hexdigest()!=payload.get('revision'): raise RuntimeError('source-mismatch')
+        if 'ExecStart=/usr/bin/python3 /usr/local/sbin/iclusters-node-agent.py' not in unit.read_text().splitlines(): raise RuntimeError('already-installed')
+        if run(['systemctl','start','iclusters-node-agent.service'],capture_output=True,timeout=30).returncode: raise RuntimeError('service-failed')
+        return {'installed':True}
     protected=[root/'etc/homecloud-node-agent.json',root/'etc/systemd/system/homecloud-node-agent.service']
     if not payload.get('resume'): protected.extend([config,agent,unit])
     if any(p.exists() or p.is_symlink() for p in protected): raise RuntimeError('already-installed')
@@ -65,7 +74,7 @@ UMask=0077
 WantedBy=multi-user.target
 '''
     if payload.get('monitoringOnly') is True and not docker:
-        text=text.replace('[Service]\n','[Service]\nNoNewPrivileges=yes\nProtectHome=yes\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\n')
+        text=text.replace('[Service]\n','[Service]\nNoNewPrivileges=yes\nProtectHome=yes\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nProtectKernelLogs=yes\nRestrictSUIDSGID=yes\nLockPersonality=yes\nRestrictRealtime=yes\nRestrictNamespaces=yes\nRestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n')
     lock=root/'run/iclusters-pairing.lock';lock.parent.mkdir(parents=True,exist_ok=True)
     with open(lock,'a') as handle:
         os.chmod(lock,0o600);fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)

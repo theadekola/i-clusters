@@ -23,7 +23,7 @@ class Services(unittest.TestCase):
    calls.append((args,kw))
    return ''.join(package+' install ok installed\n' for package in ('smartmontools','nut-client')) if args[0]=='dpkg-query' and len(calls)>1 else ''
   result=m.diagnose({**p,'action':'monitoring-tools'},root,run)
-  self.assertTrue(result['installed']);self.assertEqual(len(calls),4);self.assertEqual(calls[1][0],['apt-get','update']);self.assertEqual(calls[2][0],['apt-get','install','-y','smartmontools','nut-client']);self.assertEqual(before,(root/'etc/iclusters-node-agent.json').read_bytes());self.assertNotIn('restart',str(calls))
+  self.assertTrue(result['installed']);self.assertEqual(len(calls),4);self.assertEqual(calls[1][0],['apt-get','update']);self.assertEqual(calls[2][0],['apt-get','install','--no-remove','-y','smartmontools','nut-client']);self.assertEqual(before,(root/'etc/iclusters-node-agent.json').read_bytes());self.assertNotIn('restart',str(calls))
   calls.clear()
   with self.assertRaises(RuntimeError):m.diagnose({**p,'action':'monitoring-tools','target':'qemu/100'},root,run)
   self.assertEqual(calls,[])
@@ -80,4 +80,18 @@ class Services(unittest.TestCase):
   with patch.object(m.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='',stderr='Failed to fetch index; Some index files failed')),self.assertRaises(m.MonitoringInstallError):m.execute(['apt-get','update'])
   with patch.object(m.subprocess,'run',side_effect=m.subprocess.TimeoutExpired('apt-get',5)),self.assertRaises(m.MonitoringInstallError) as raised:m.execute(['apt-get','install','-y','smartmontools'])
   self.assertEqual(raised.exception.code,'PACKAGE_TIMEOUT');self.assertEqual(raised.exception.stage,'package-install')
+ def test_cpu_driver_is_fixed_to_vendor_and_only_loaded_when_missing(self):
+  root,p=self.fixture();calls=[]
+  (root/'proc').mkdir();(root/'proc/cpuinfo').write_text('vendor_id : GenuineIntel\n')
+  hwmon=root/'sys/class/hwmon/hwmon0';hwmon.mkdir(parents=True)
+  def run(args,**kw):
+   calls.append(args)
+   if args==['modprobe','coretemp']:
+    (hwmon/'name').write_text('coretemp');(hwmon/'temp1_input').write_text('44000')
+   return ''
+  result=m.diagnose({**p,'action':'sensor-drivers','module':'untrusted'},root,run)
+  self.assertTrue(result['installed']);self.assertEqual(calls,[['modinfo','coretemp'],['modprobe','coretemp']])
+  calls.clear();self.assertTrue(m.diagnose({**p,'action':'sensor-drivers'},root,run)['installed']);self.assertEqual(calls,[])
+  with self.assertRaises(RuntimeError):m.diagnose({**p,'action':'sensor-drivers','target':'qemu/100'},root,run)
+  self.assertEqual(calls,[])
 if __name__=='__main__':unittest.main()

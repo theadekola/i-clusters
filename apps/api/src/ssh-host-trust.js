@@ -42,7 +42,7 @@ export function existingSSHHostPins(host,port,directory=process.env.DATA_DIR||'r
  const savedFile=path.join(directory,'ssh-connections.json');
  if(fs.existsSync(savedFile)){
   const saved=createClusterStore(savedFile,()=>process.env.JWT_SECRET,v=>v).read();
-  for(const value of Object.values(saved||{}))if(value.host?.toLowerCase()===host.toLowerCase()&&Number(value.port||22)===Number(port)&&value.fingerprint&&!record?.superseded?.includes(value.fingerprint))pins.add(value.fingerprint);
+  for(const value of Object.values(saved||{}))if(typeof value.host==='string'&&hostEndpoint(value.host,port)===hostEndpoint(host,port)&&Number(value.port||22)===Number(port)&&value.fingerprint&&!record?.superseded?.includes(value.fingerprint))pins.add(value.fingerprint);
  }
  return [...pins];
 }
