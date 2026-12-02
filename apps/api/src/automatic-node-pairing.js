@@ -1,3 +1,4 @@
+import {backupMeasurements} from './measurement-history.js';
 import {verifySSHHostKey} from './ssh-host-trust.js';
 import {Client} from 'ssh2';
 import {isIP} from 'node:net';
@@ -23,7 +24,7 @@ export function executePairingSSH(client,username,password,payload){return new P
  const command='python3 -c '+quote(script),shell=username==='root'?command:"sudo -k -S -p '' /usr/bin/python3 -c "+quote(script);
  client.exec(shell,(error,stream)=>{if(error)return finish(fail('SSH installation could not start.',422));stream.on('data',chunk=>{output=(output+chunk.toString()).slice(-8192)});stream.stderr?.on('data',()=>{});stream.on('error',()=>finish(interrupted('SSH installation was interrupted. Inspect the connector service before retrying.',422)));stream.on('close',code=>{let result;try{result=JSON.parse(output)}catch{return finish(interrupted('SSH installation did not return a verification result. Check root/sudo access.',422))}if(code!==0||result.error)return finish(Object.assign(fail(messages[result.error]||'Connector installation failed. Inspect the node before retrying.',422),{reason:result.error}));finish(null,result)});stream.end((username==='root'?'':password+'\n')+'ICLUSTERS_PAIRING_V1\n'+JSON.stringify(payload));});
 });}
-export function createAutomaticNodePairing({config=clusterConfig,query=pve,nodes=agentNodes,pairing=createPairing,pair=pairNode,revoke=revokeAgent,stageRecovery=stageNodeRecovery,cancelRecovery=cancelNodeRecovery,clientFactory=()=>new Client(),run=executePairingSSH,origin=()=>process.env.WEB_ORIGIN?.split(',')[0],ca=()=>existsSync('/run/iclusters/ca/controller-ca.pem')?readFileSync('/run/iclusters/ca/controller-ca.pem','utf8'):'',now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),heartbeatTimeout=60000,kind='proxmox',resolveTarget,assertAvailable,readyHost=()=>true}={}){
+export function createAutomaticNodePairing({config=clusterConfig,query=pve,nodes=agentNodes,pairing=createPairing,pair=pairNode,revoke=revokeAgent,stageRecovery=stageNodeRecovery,cancelRecovery=cancelNodeRecovery,backupHistory=backupMeasurements,clientFactory=()=>new Client(),run=executePairingSSH,origin=()=>process.env.WEB_ORIGIN?.split(',')[0],ca=()=>existsSync('/run/iclusters/ca/controller-ca.pem')?readFileSync('/run/iclusters/ca/controller-ca.pem','utf8'):'',now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),heartbeatTimeout=60000,kind='proxmox',resolveTarget,assertAvailable,readyHost=()=>true}={}){
  const jobs=new Map(),running=new Map(),recovery=new WeakMap();
  const exists=job=>nodes().some(n=>n.id===job.agentId);
  const binding=()=>crypto.createHash('sha256').update(JSON.stringify(config())).digest('hex');
@@ -76,7 +77,9 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
    if(!exists(job)||job.hostname!==probe.hostname)throw fail('The selected node address or Proxmox connection changed. Reopen setup.',409);
    registered={...previous.registration};
   }else if(job.recoveryId){
-   job.hostname=probe.hostname;registered=stageRecovery(job.recoveryId,probe.hostname);job.agentId=registered.id;
+   job.hostname=probe.hostname;job.historyBackup=await backupHistory();
+   if(binding()!==input.connectionId)throw fail('The Proxmox connection changed. No connector was installed.',409);
+   registered=stageRecovery(job.recoveryId,probe.hostname);job.agentId=registered.id;
   }else{
    job.hostname=probe.hostname;
    if(nodes().some(n=>n.hostname?.toLowerCase()===probe.hostname.toLowerCase()))throw fail('This host already has a connector pairing.',409);
