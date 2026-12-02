@@ -5,7 +5,8 @@ import {createGuestRestarts} from './guest-restarts.js';
 import {topologyConnections} from './topology-connections.js';
 import {retentionCleanup} from './retention-cleanup.js';
 import {guestAddresses} from './guest-addresses.js';
-import {trustSSHHost} from './ssh-host-trust.js';
+import {classifySSHIdentity,probeSSHIdentity} from './hardware-ssh-diagnostics.js';
+import {trustSSHHost,existingSSHHostPins,replaceSSHHostTrust} from './ssh-host-trust.js';
 import {requestBodyDeadline} from './request-body-deadline.js';
 import {storageConfigurationService} from './storage-configuration-service.js';
 import {createStorageFileUploads} from './storage-file-upload.js';
@@ -21,7 +22,8 @@ import {createHistoryCleanup} from './alert-history-cleanup.js';
 import {dashboardHistory} from './dashboard-history.js';
 import {createReportPerformance} from './report-performance.js';
 import {createRecoveryTests} from './recovery-tests.js';
-import {operationsView} from './operations-health.js';
+import {defaultThermalPolicy,validateThermalPolicy,operationsView} from './operations-health.js';
+import {hardwareDiagnostics} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
 import {sessionResponse,refreshCredential,browserSession} from './browser-sessions.js';
@@ -193,12 +195,12 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.post('/api/node-agents/:id/maintenance',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');const result=await connectionService.perform(req.params.id,req.body);await audit(req,'connection.'+result.action,req.params.id,{target:result.target,active:result.active},'success');res.json({result});});
  const savedNodeAccess=(req,target)=>{
   const saved=savedSSH(req.user.sub,'node:'+target.node);
-  return saved?.host===target.host&&saved.password&&/^SHA256:[A-Za-z0-9+/]{43}$/.test(saved.fingerprint||'')?saved:null;
+  return saved?.host===target.host&&saved.password&&/^SHA256:[A-Za-z0-9+/]{43}$/.test(saved.fingerprint||'')&&existingSSHHostPins(saved.host,saved.port||22).every(pin=>pin===saved.fingerprint)?saved:null;
  };
  app.get('/api/node-agents/automatic-pairing/target',authorize('owner'),async(req,res)=>{
   res.set('Cache-Control','no-store');
   const target=await nodePairing.target(req.query.node);
-  res.json(req.query.temperature==='1'?{...target,hasSavedAccess:!!savedNodeAccess(req,target)}:target);
+  res.json(req.query.temperature==='1'?{...target,...(req.query.recovery==='1'&&target.job?.state==='completed'?{job:null}:{}),hasSavedAccess:!!savedNodeAccess(req,target)}:target);
  });
  app.get('/api/node-agents/automatic-pairing/:job',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json({job:nodePairing.status(req.params.job)});});
  app.post('/api/node-agents/automatic-pairing',authorize('owner'),loginLimiter,async(req,res)=>{
@@ -212,7 +214,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
     const saved=savedNodeAccess(req,target);
     if(!saved)throw httpError('Saved SSH access is unavailable for this node. Enter fresh credentials.',409);
     input={node:target.node,host:target.host,port:saved.port,username:saved.username,password:saved.password,
-     fingerprint:saved.fingerprint,connectionId:target.connectionId,confirm:true,verified:true};
+     fingerprint:saved.fingerprint,connectionId:target.connectionId,confirm:true,verified:true,installMonitoringTools:input.installMonitoringTools===true,monitoringOnly:input.monitoringOnly===true,recoveryId:input.recoveryId};
    }
    const job=await nodePairing.start(input);
    input.password='';
@@ -322,7 +324,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    res.json({ok:true,cluster:publicCluster(clusterConfig())});
  });
  const connectionScope=()=>crypto.createHash('sha256').update(JSON.stringify([clusterConfig(),dockerConfig(),['truenas'].map(id=>configuration.resolve(id))])).digest('hex');
- const cachedReads=new Set(['/monitoring/temperatures/drives','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
+ const cachedReads=new Set(['/monitoring/temperatures/drives','/monitoring/temperatures/ssh-identity','/proxmox/topology-connections','/backups/jobs','/restore','/dashboard','/monitoring','/proxmox','/proxmox/tasks','/docker','/storage','/network','/backups','/schedules','/retention','/proxmox/storage','/storage/disks','/storage/datasets','/storage/snapshots']);
  const forceRead=req=>req?.query?.refresh==='1'||req?.get?.('X-IClusters-Refresh')==='1';
  const sampleView=async req=>{if(!monitor.isRefreshing)return monitor.sample(forceRead(req));if(forceRead(req))void monitor.sample(true).catch(()=>{});const s=await monitor.sample();return {...s,refreshing:!!s.refreshing||monitor.isRefreshing()};};
  const read=(path,handler,role='viewer')=>app.get(`/api${path}`,authorize(role),async(req,res)=>{res.set('Cache-Control','no-store');if(!cachedReads.has(path))return res.json(await handler(req));const url=new URL(req.originalUrl,'http://local');url.searchParams.delete('refresh');url.searchParams.sort();const key=JSON.stringify([req.user?.sub,req.user?.role,req.user?.permissionKeys,connectionScope(),selectedAgentHost(),url.pathname+url.search]);res.json(await readCache.run(key,()=>handler(req),{force:forceRead(req),background:true}));});
@@ -482,9 +484,41 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/storage/snapshots/browse',async req=>{const id=required(req.query.id,'Snapshot');const list=await truenas('pool.snapshot.query',[[['id','=',id]]]);if(!list.some(s=>(s.id||s.name)===id))throw httpError('Snapshot not found',404);const split=id.lastIndexOf('@'),dataset=id.slice(0,split),name=id.slice(split+1);if(split<1||!name||/[\/\\]/.test(name)||['.','..'].includes(name))throw httpError('Invalid snapshot path');const root=await datasetRoot(dataset);return {path:`${root}/.zfs/snapshot/${name}`,entries:await truenas('filesystem.listdir',[`${root}/.zfs/snapshot/${name}`,[],{limit:200}])};});
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
  read('/monitoring/temperatures/drives',async req=>{
-  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&host.paired===false);
+  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&(host.paired===false||!host.online||host.version<11));
   if(!node||get().thermalCollection===false)return {readings:[]};
   return driveTemperatures(node.name);
+ });
+ read('/monitoring/temperatures/ssh-identity',async req=>{
+  const host=(await sensorNodes()).find(n=>n.name===req.query.node);
+  if(!host)throw httpError('Proxmox node not found',404);
+  const target=await nodePairing.target(host.name);
+  const saved=savedNodeAccess(req,target),port=Number(req.query.port??saved?.port??target.port??22);
+  if(!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH port');
+  const pins=existingSSHHostPins(target.host,port),observed=await probeSSHIdentity(target.host,port);
+  return {host:target.host,port,observed,expected:pins,status:classifySSHIdentity(observed,pins)};
+ },'owner');
+ action('post','/monitoring/temperatures/ssh-trust','owner','monitoring.ssh-trust.replace',async req=>{
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
+  const host=(await sensorNodes()).find(n=>n.name===req.body.node);
+  if(!host)throw httpError('Proxmox node not found',404);
+  const target=await nodePairing.target(host.name),port=Number(req.body.port);
+  if(!Number.isInteger(port)||port<1||port>65535||target.host!==req.body.host)throw httpError('SSH target changed. Recheck the node.',409);
+  const fingerprint=await probeSSHIdentity(target.host,port);
+  if(!fingerprint||fingerprint!==req.body.verifiedFingerprint)throw httpError('Independently verified fingerprint does not match the server.',409);
+  const current=await nodePairing.target(host.name);
+  if(current.connectionId!==target.connectionId||current.host!==target.host)throw httpError('Proxmox connection changed.',409);
+  return replaceSSHHostTrust(target.host,port,fingerprint,req.body.expected);
+ });
+ read('/monitoring/temperatures/alerts',()=>({...defaultThermalPolicy,...get().thermalAlertPolicy}));
+ action('put','/monitoring/temperatures/alerts','owner','monitoring.temperature.alert-policy',req=>{
+  const policy=validateThermalPolicy(req.body);
+  mutate(state=>{state.thermalAlertPolicy=policy});return policy;
+ });
+ read('/monitoring/temperatures/diagnostics',async req=>{
+  const hosts=await sensorNodes(),host=hosts.find(n=>n.name===req.query.node);
+  if(!host)throw httpError('Proxmox node not found',404);
+  const enabled=get().thermalCollection!==false,report=temperatureReport(hosts,{host:host.id,period:'day'},enabled);
+  return hardwareDiagnostics({host,report,enabled,agent:operationalNodes().find(n=>n.id===host.id),identity:get().hardwareIdentities?.[host.id]});
  });
  read('/monitoring/temperatures',async req=>temperatureReport(await sensorNodes(),req.query,get().thermalCollection!==false));
  read('/operations/power',async req=>temperatureReport(await sensorNodes(),req.query,true,Date.now(),true),'admin');

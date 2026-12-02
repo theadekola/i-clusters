@@ -23,8 +23,9 @@ export function createSSHHostTrust(filename){
 export function trustSSHHost(host,port,fingerprint,expected){
  const directory=process.env.DATA_DIR||'runtime',savedFile=path.join(directory,'ssh-connections.json');
  if(fs.existsSync(savedFile)){
-  const saved=createClusterStore(savedFile,()=>process.env.JWT_SECRET,v=>v).read();
-  const pins=Object.values(saved||{}).filter(v=>v.host?.toLowerCase()===host?.toLowerCase()&&Number(v.port||22)===Number(port||22)).map(v=>v.fingerprint).filter(Boolean);
+  const pins=existingSSHHostPins(host,port,directory);
+  const record=knownHostRecord(host,port,directory);
+  if(record?.fingerprint===fingerprint&&record.superseded?.includes(expected))expected=undefined;
   if(pins.some(pin=>pin!==fingerprint))throw fail('SSH host key changed from a saved verified connection. Connection blocked.');
   expected=expected||pins[0];
  }
@@ -33,4 +34,38 @@ export function trustSSHHost(host,port,fingerprint,expected){
 export function verifySSHHostKey(input,key){
  const fingerprint=sshKeyFingerprint(key);if(fingerprint!==input.fingerprint)return false;
  try{trustSSHHost(input.host,input.port||22,fingerprint);return true;}catch{return false;}
+}
+
+export function existingSSHHostPins(host,port,directory=process.env.DATA_DIR||'runtime'){
+ const pins=new Set(),record=knownHostRecord(host,port,directory);
+ if(record?.fingerprint)pins.add(record.fingerprint);
+ const savedFile=path.join(directory,'ssh-connections.json');
+ if(fs.existsSync(savedFile)){
+  const saved=createClusterStore(savedFile,()=>process.env.JWT_SECRET,v=>v).read();
+  for(const value of Object.values(saved||{}))if(value.host?.toLowerCase()===host.toLowerCase()&&Number(value.port||22)===Number(port)&&value.fingerprint&&!record?.superseded?.includes(value.fingerprint))pins.add(value.fingerprint);
+ }
+ return [...pins];
+}
+
+function hostEndpoint(host,port){return JSON.stringify([host.toLowerCase().replace(/^\[|\]$/g,''),Number(port)]);}
+function readKnownHosts(directory){
+ const file=path.join(directory,'ssh-known-hosts.json');
+ if(!fs.existsSync(file))return {};
+ const records=JSON.parse(fs.readFileSync(file,'utf8'));
+ if(!records||Array.isArray(records)||typeof records!=='object')throw fail('SSH known-host records could not be read.');
+ return records;
+}
+function knownHostRecord(host,port,directory){return readKnownHosts(directory)[hostEndpoint(host,port)];}
+// Owner approval and independent fingerprint confirmation must be checked by the caller.
+// Preserve saved credential records unchanged; a fresh login is required after a key change.
+export function replaceSSHHostTrust(host,port,observed,expected,directory=process.env.DATA_DIR||'runtime'){
+ const valid=v=>typeof v==='string'&&/^SHA256:[A-Za-z0-9+/]{43}$/.test(v);
+ if(!valid(observed)||!Array.isArray(expected)||!expected.length||expected.some(v=>!valid(v)))throw fail('Confirm the existing and independently verified SSH fingerprints.');
+ const pins=existingSSHHostPins(host,port,directory);
+ if(JSON.stringify([...pins].sort())!==JSON.stringify([...new Set(expected)].sort())||pins.every(v=>v===observed))throw fail('SSH trust changed since review. Recheck the selected node.');
+ const records=readKnownHosts(directory),endpoint=hostEndpoint(host,port),previous=records[endpoint];
+ records[endpoint]={host,port:Number(port),fingerprint:observed,enrolledAt:new Date().toISOString(),superseded:[...new Set([...(previous?.superseded||[]),...pins])].filter(v=>v!==observed)};
+ fs.mkdirSync(directory,{recursive:true});const file=path.join(directory,'ssh-known-hosts.json'),temporary=file+'.'+crypto.randomUUID()+'.tmp';
+ try{fs.writeFileSync(temporary,JSON.stringify(records)+'\n',{mode:0o600,flag:'wx'});fs.renameSync(temporary,file);}finally{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
+ return {fingerprint:observed};
 }

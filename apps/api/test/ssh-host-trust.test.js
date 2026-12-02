@@ -22,3 +22,23 @@ test('previously verified saved SSH keys are migrated without trusting a replace
  const {createClusterStore}=await import('../src/cluster-config.js');const directory=fs.mkdtempSync(path.join(os.tmpdir(),'ssh-trust-')),oldDir=process.env.DATA_DIR,oldSecret=process.env.JWT_SECRET;process.env.DATA_DIR=directory;process.env.JWT_SECRET='fixture-secret-for-existing-saved-ssh-records';
  try{createClusterStore(path.join(directory,'ssh-connections.json'),()=>process.env.JWT_SECRET,v=>v).save({'owner:node:fixture':{host:'fixture',port:22,password:'must-stay-encrypted',fingerprint:first}});assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:changed},Buffer.from('changed public host key')),false);assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:first},Buffer.from('first public host key')),true);assert.doesNotMatch(fs.readFileSync(path.join(directory,'ssh-known-hosts.json'),'utf8'),/must-stay-encrypted/);}finally{if(oldDir===undefined)delete process.env.DATA_DIR;else process.env.DATA_DIR=oldDir;if(oldSecret===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=oldSecret;fs.rmSync(directory,{recursive:true,force:true})}
 });
+
+test('explicit SSH trust replacement preserves saved records and rejects stale approvals',async()=>{
+ const {existingSSHHostPins,replaceSSHHostTrust}=await import('../src/ssh-host-trust.js');
+ const {createClusterStore}=await import('../src/cluster-config.js');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'ssh-trust-recovery-')),oldDir=process.env.DATA_DIR,oldSecret=process.env.JWT_SECRET;
+ process.env.DATA_DIR=directory;process.env.JWT_SECRET='fixture-secret-for-ssh-trust-replacement';
+ try{
+  const saved=path.join(directory,'ssh-connections.json'),store=createClusterStore(saved,()=>process.env.JWT_SECRET,v=>v);
+  store.save({'owner:node:fixture':{host:'fixture',port:22,password:'old-password',fingerprint:first}});
+  const encrypted=fs.readFileSync(saved);
+  assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:first},Buffer.from('first public host key')),true);
+  assert.throws(()=>replaceSSHHostTrust('fixture',22,changed,[changed],directory),{status:409});
+  assert.deepEqual(existingSSHHostPins('fixture',22,directory),[first]);
+  replaceSSHHostTrust('fixture',22,changed,[first],directory);
+  assert.deepEqual(fs.readFileSync(saved),encrypted);
+  assert.deepEqual(existingSSHHostPins('fixture',22,directory),[changed]);
+  assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:first},Buffer.from('first public host key')),false);
+  assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:changed},Buffer.from('changed public host key')),true);
+ }finally{if(oldDir===undefined)delete process.env.DATA_DIR;else process.env.DATA_DIR=oldDir;if(oldSecret===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=oldSecret;fs.rmSync(directory,{recursive:true,force:true})}
+});

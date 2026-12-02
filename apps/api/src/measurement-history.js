@@ -1,5 +1,5 @@
-import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync} from 'node:fs';
+import {DatabaseSync,backup} from 'node:sqlite';
+import {mkdirSync,mkdtempSync,chmodSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -24,6 +24,14 @@ function database(){
   return connection;
 }
 
+export async function backupMeasurements(){
+ const directory=process.env.DATA_DIR||fileURLToPath(new URL('../runtime',import.meta.url));
+ const parent=path.join(directory,'recovery-backups');mkdirSync(parent,{recursive:true,mode:0o700});chmodSync(parent,0o700);
+ const folder=mkdtempSync(path.join(parent,'measurements-'));chmodSync(folder,0o700);
+ const target=path.join(folder,'measurements.sqlite');
+ await backup(database(),target);chmodSync(target,0o600);
+ return path.basename(folder);
+}
 export function recordMeasurements(agent,rows,time=Date.now()){
   if(!rows.length)return;
   const db=database();
@@ -63,14 +71,14 @@ export function physicalReportNodes(inventory,agents){
   return inventory.map(({name})=>{
     const exact=nodes.filter(agent=>agent.hostname===name);
     const matches=exact.length?exact:nodes.filter(agent=>agent.hostname.split('.')[0]===name);
-    return matches.length===1?{...matches[0],name}:{id:'node:'+name,name,paired:false};
+    return matches.length===1?{...matches[0],name}:{id:'node:'+name,name,paired:false,...(matches.length>1?{pairingConflict:true}:{})};
   });
 }
 
 export function temperatureReport(agents,query,enabled,now=Date.now(),power=false){
   const period=query.period||'day';
   if(!['day','week','month'].includes(period))throw Object.assign(Error('Invalid temperature report period'),{status:400});
-  const hosts=agents.map(({id,name,online,version,paired=true})=>({id,name,online,version,paired}));
+  const hosts=agents.map(({id,name,online,version,paired=true,pairingConflict})=>({id,name,online,version,paired,...(pairingConflict?{pairingConflict:true}:{})}));
   const host=hosts.find(h=>h.id===query.host||'node:'+h.name===query.host)||(query.host?null:hosts[0]);
   if(query.host&&!host)throw Object.assign(Error('Connector not found'),{status:404});
   const result={enabled,hosts,host:host?.id||null,sensors:[],series:[],period,generatedAt:new Date(now).toISOString()};

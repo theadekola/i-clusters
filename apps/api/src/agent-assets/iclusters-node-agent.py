@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """i-Clusters outbound connector for Proxmox nodes or standalone Docker hosts."""
 import ssl
+import shutil
 import hashlib,argparse,sys,base64,json,os,re,shlex,socket,subprocess,threading,time,urllib.request,queue,pathlib,uuid,ipaddress
 
 # Compatibility reads keep existing paired connectors usable through the rename.
@@ -12,7 +13,7 @@ def connector_path(root,relative):
 def connector_unit(root):
     return 'iclusters-node-agent.service' if (root/'etc/iclusters-node-agent.json').exists() or not (root/'etc/homecloud-node-agent.json').exists() else 'homecloud-node-agent.service'
 
-VERSION=11
+VERSION=12
 REVISION=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
 HOSTS=[]
 RESCAN=threading.Event()
@@ -296,11 +297,29 @@ def package_power(root=pathlib.Path('/sys/class/powercap'),clock=time.monotonic)
 def command_json(args,timeout=5):
  p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
  return json.loads(p.stdout)
+def hardware_inventory(root=pathlib.Path('/')):
+ def read(relative):
+  try:return (root/relative).read_text().strip()[:512]
+  except OSError:return ''
+ manufacturer=read('sys/class/dmi/id/sys_vendor')
+ model=read('sys/class/dmi/id/product_name')
+ cpu=''
+ try:
+  with (root/'proc/cpuinfo').open() as f:
+   for line in f:
+    if line.startswith('model name') and ':' in line:
+     cpu=line.split(':',1)[1].strip()[:160];break
+ except OSError:pass
+ # Never transmit raw hardware identifiers.
+ identity=[read('sys/class/dmi/id/'+name) for name in ('product_uuid','board_serial','product_serial')]
+ identity=[value for value in identity if value and value.lower() not in ('none','unknown','default string','to be filled by o.e.m.','not specified','00000000-0000-0000-0000-000000000000','ffffffff-ffff-ffff-ffff-ffffffffffff')]
+ fingerprint=hashlib.sha256(json.dumps([manufacturer,model,cpu,identity]).encode()).hexdigest() if manufacturer and model else None
+ return {'manufacturer':manufacturer,'model':model,'cpu':cpu,'fingerprint':fingerprint,'tools':{name:shutil.which(name) is not None for name in ('smartctl','sensors','nvme','python3')}}
 def collect_operations():
  global DRIVE_OFFSET
  thermal=THERMAL_ENABLED
  report={'sampledAt':time.time(),'disks':[],'ups':[],'errors':[]}
- if globals().get('CONFIG',{}).get('kind','proxmox')=='proxmox':report['powerSamples']=(package_power()+node_power())[:64]
+ if globals().get('CONFIG',{}).get('kind','proxmox')=='proxmox':report['powerSamples']=(package_power()+node_power())[:64];report['hardware']=hardware_inventory()
  if thermal:report['thermalSamples']=system_temperatures()
  try:
   devices=command_json(['smartctl','--scan','--json']).get('devices',[])
@@ -524,7 +543,7 @@ def poll_once(config,reads,writes,completed,ready):
  if response.get('connectorUpdate') and idle and not response['jobs']:
   try:install_connector_update(config,response['connectorUpdate'],nonce)
   except Exception:AUTO_UPDATE_ERROR=True
- for job in response['jobs']:
+ for job in ([] if config.get('monitoringOnly') is True else response['jobs']):
   try:(reads if read_job(job) else writes).put_nowait(job)
   except queue.Full:completed.put({'id':job['id'],'error':'Connector is busy; retry after pending operations finish'});ready.set()
  # At most 100 polls/minute, within the server's authenticated agent budget.
@@ -551,7 +570,10 @@ def main():
   pending=json.loads((AUTO_UPDATE_STATE/'pending.json').read_text())
   if pending.get('revision')==REVISION and not pending.get('rolledBack') and 0<=time.time()-pending.get('createdAt',0)<120 and pending.get('configHash')==hashlib.sha256(pathlib.Path(args.config).read_bytes()).hexdigest():HOSTS=pending.get('hosts',[])[:500]
  except Exception:pass
- threading.Thread(target=scan,daemon=True).start();threading.Thread(target=network_scan,daemon=True).start();threading.Thread(target=operations_scan,daemon=True).start()
+ if config.get('monitoringOnly') is True:HOSTS=[]
+ else:
+  threading.Thread(target=scan,daemon=True).start();threading.Thread(target=network_scan,daemon=True).start()
+ threading.Thread(target=operations_scan,daemon=True).start()
  reads,writes,completed,ready=start_workers()
  while True:
   try:poll_once(config,reads,writes,completed,ready)

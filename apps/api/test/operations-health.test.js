@@ -17,3 +17,18 @@ test('legacy temperature data is discarded while SMART and UPS remain operationa
  const conditions=operationalConditions({nodes:[{id:'node',name:'node',status:'current',report}]});
  assert.deepEqual(conditions.map(c=>c.title),['Disk health failure','UPS running on battery']);
 });
+
+test('temperature notifications require opted-in fresh readings and resolve only below the hysteresis margin',async()=>{
+ const {validateThermalPolicy}=await import('../src/operations-health.js');
+ const now=Date.now(),id='a'.repeat(64),policy=validateThermalPolicy({enabled:true,system:85,drive:65});
+ assert.throws(()=>validateThermalPolicy({...policy,drive:999}));
+ const make=(value,sampledAt=now/1000)=>operationsView([{id:'agent',name:'node',online:true,version:12,operations:publicOperations({sampledAt,thermalSamples:[{id,kind:'system',label:'CPU',value}]},now)}],now,policy);
+ const hot=make(90),conditions=operationalConditions(hot);
+ assert.equal(conditions.length,1);assert.equal(conditions[0].severity,'warning');
+ const alert=conditions[0];
+ assert.equal(operationalRecovery(alert,make(84)),false);
+ assert.equal(operationalRecovery(alert,make(82)),true);
+ assert.equal(operationalRecovery(alert,make(60,now/1000-300)),false);
+ assert.equal(operationalConditions(make(90,now/1000-300)).length,0);
+ assert.equal(operationalConditions({...hot,thermalPolicy:{...policy,enabled:false}}).length,0);
+});

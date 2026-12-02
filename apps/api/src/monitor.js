@@ -95,7 +95,7 @@ export function createMonitor(sources=providers,persistence={get,mutate},checkSe
      (async()=>{let services;try{snapshot.dockerFleet=await fleet();services=snapshot.dockerFleet.hosts.map(h=>({id:`docker:${h.id}`,name:`Docker ${h.node} / ${h.name}`,provider:'docker',hostId:h.id,node:h.node,containerCount:h.inventory?.containers?.length,runningCount:h.inventory?.containers?.filter(c=>c.status==='running').length,status:h.status,response:h.response??null,error:h.error,sampledAt:h.sampledAt}));}catch{services=[{id:'docker-fleet',name:'Docker host monitoring',provider:'docker',status:'error',error:'Docker host inventory failed'}];}snapshot.services=[...snapshot.services.filter(s=>s.id!=='docker-fleet'),...services];})(),
      (async()=>{try{snapshot.services.push(...await checkServices());}catch(e){snapshot.services.push({name:'Additional service configuration',status:'error',error:e.message});}})()
     ]);
-    snapshot.operations=operationsView(operationalNodes());
+    snapshot.operations=operationsView(operationalNodes(),Date.now(),{...persistence.get().thermalAlertPolicy,enabled:persistence.get().thermalCollection!==false&&persistence.get().thermalAlertPolicy?.enabled===true});
     snapshot.services.push(...snapshot.operations.nodes.map(n=>({id:`operations:${n.id}`,name:`Hardware ${n.name}`,provider:'hardware',status:n.version<7?'not-configured':n.status==='current'?'reachable':n.status==='waiting'?'pending':'partial'})));
     snapshot.hosts=hosts(snapshot);
     if(ticket!==generation)return snapshot;

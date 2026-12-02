@@ -75,12 +75,13 @@ export function permits(selection, method, url, body = {}, sub) {
       return ['cluster','vm','containers','network','backups'].every(area=>has(area+'.view'));
     if (/^\/docker(?:\/(?:hosts|events|container\/[^/]+\/logs|image\/[^/]+|volume\/[^/]+|volumes\/usage|network\/[^/]+))?$/.test(path))
       return has('containers.view') && has('network.view');
-    if(path === '/monitoring/temperatures'||path === '/monitoring/temperatures/drives'||path === '/operations/power')return has('cluster.view');
+    if(path === '/monitoring/temperatures'||path === '/monitoring/temperatures/drives'||path === '/monitoring/temperatures/diagnostics'||path === '/monitoring/temperatures/alerts'||path === '/monitoring/temperatures/ssh-identity'||path === '/operations/power')return has('cluster.view');
     if (path === '/storage/datasets/guest-layout') return has('vm.edit');
     const rule = reads.find(([pattern]) => pattern.test(path));
     return !!rule && has(rule[1] + '.view');
   }
-  if(method==='PUT'&&path==='/monitoring/temperatures')return has('settings.edit');
+  if(method==='POST'&&path==='/monitoring/temperatures/ssh-trust')return has('cluster.manage')&&has('settings.edit');
+  if(method==='PUT'&&(path==='/monitoring/temperatures'||path==='/monitoring/temperatures/alerts'))return has('settings.edit');
   if (method === 'PUT' && path === '/product/preferences') return true;
   if (method === 'POST' && ['/product/visit','/product/feedback'].includes(path)) return true;
   if (method === 'POST' && (path === '/ssh/fingerprint' && body?.action === true || path === '/ssh/connect' && body?.mode === 'authorize')) {

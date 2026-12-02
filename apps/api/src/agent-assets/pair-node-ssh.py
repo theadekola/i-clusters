@@ -64,16 +64,23 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 '''
+    if payload.get('monitoringOnly') is True and not docker:
+        text=text.replace('[Service]\n','[Service]\nNoNewPrivileges=yes\nProtectHome=yes\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\n')
     lock=root/'run/iclusters-pairing.lock';lock.parent.mkdir(parents=True,exist_ok=True)
     with open(lock,'a') as handle:
         os.chmod(lock,0o600);fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
         created=[]
         try:
-            files=[(agent,source,0o600),(config,json.dumps({k:payload[k] for k in ['url','id','token','kind','ca'] if k in payload}).encode(),0o600),(unit,text.encode(),0o644)]
+            files=[(agent,source,0o600),(config,json.dumps({k:payload[k] for k in ['url','id','token','kind','ca','monitoringOnly'] if k in payload}).encode(),0o600),(unit,text.encode(),0o644)]
             if payload.get('resume'):
                 for path,content,_ in files:
                     if path.is_symlink() or (path.exists() and (not path.is_file() or path.read_bytes()!=content)):
                         raise RuntimeError('already-installed')
+            if not docker and payload.get('installMonitoringTools') is True and not which('smartctl'):
+                if not which('apt-get'): raise RuntimeError('monitoring-tools-unavailable')
+                for command in [['apt-get','update'],['apt-get','install','--no-remove','-y','smartmontools']]:
+                    if run(command,capture_output=True,timeout=180,env={**os.environ,'DEBIAN_FRONTEND':'noninteractive'}).returncode: raise RuntimeError('monitoring-tools-unavailable')
+                if not which('smartctl'): raise RuntimeError('monitoring-tools-unavailable')
             if docker_commands:
                 for command in docker_commands:
                     if run(command,capture_output=True,timeout=180,env={**os.environ,'DEBIAN_FRONTEND':'noninteractive'}).returncode:
@@ -111,5 +118,5 @@ if __name__=='__main__':
         reason=str(error)
         if isinstance(error,ssl.SSLError) or isinstance(getattr(error,'reason',None),ssl.SSLError): reason='controller-tls'
         elif isinstance(error,(urllib.error.URLError,TimeoutError,ConnectionError)): reason='controller-network'
-        allowed=['controller-tls','controller-network','docker-start','systemd-required','docker-unsupported','invalid-payload','wrong-guest','docker-missing','docker-unavailable','root-required','wrong-node','not-proxmox','invalid-url','already-installed','source-mismatch','missing-pairing','service-failed','controller-unreachable']
+        allowed=['controller-tls','controller-network','docker-start','systemd-required','docker-unsupported','invalid-payload','wrong-guest','docker-missing','docker-unavailable','root-required','wrong-node','not-proxmox','invalid-url','already-installed','source-mismatch','monitoring-tools-unavailable','missing-pairing','service-failed','controller-unreachable']
         print(json.dumps({'error':reason if reason in allowed else 'bootstrap-failed'}));sys.exit(1)

@@ -60,3 +60,26 @@ test('separate manual codes cannot register the same Docker host twice',()=>{
  try{assert.throws(()=>a.pairNode(second.code,'Duplicate-Fixture','docker'),{status:409})}
  finally{a.revokeAgent(registered.id)}
 });
+
+test('recovery retains the original agent ID and only activates the new credential after authentication',()=>{
+ const old=a.pairNode(a.createPairing({monitoringOnly:true}).code,'recovery-node');
+ try{
+  assert.throws(()=>a.stageNodeRecovery(old.id,'wrong-node'),{status:409});
+  const cancelled=a.stageNodeRecovery(old.id,'recovery-node');
+  a.cancelNodeRecovery(old.id,cancelled.token);assert.throws(()=>a.authenticateAgent(cancelled.token));
+  assert.equal(a.authenticateAgent(old.token).id,old.id);
+  const replacement=a.stageNodeRecovery(old.id,'recovery-node');
+  assert.equal(replacement.id,old.id);assert.equal(replacement.monitoringOnly,true);
+  assert.equal(a.agentNodes().find(n=>n.id===old.id).recoveryPending,true);
+  assert.equal(a.authenticateAgent(old.token).id,old.id);
+  const recovered=a.authenticateAgent(replacement.token);
+  assert.throws(()=>a.authenticateAgent(old.token));
+  assert.equal(recovered.id,old.id);
+  assert.equal(a.agentNodes().filter(n=>n.id===old.id).length,1);
+  assert.equal(a.agentNodes().find(n=>n.id===old.id).recoveryPending,undefined);
+  assert.deepEqual(a.pollAgent(recovered,{version:12,hosts:[{id:'node',online:true}],results:[]}).jobs,[]);
+  assert.equal(a.agentHosts().filter(h=>h.agent===old.id).length,0);
+  assert.throws(()=>a.stageNodeRecovery(old.id,'recovery-node'),{status:409});
+  assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR,'live-state.json'),'utf8').includes(replacement.token));
+ }finally{a.revokeAgent(old.id)}
+});

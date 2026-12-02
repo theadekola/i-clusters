@@ -1,3 +1,4 @@
+import {hardwareIdentity} from './hardware-monitoring.js';
 import {recordMeasurements} from './measurement-history.js';
 import {recordDiskReport} from './disk-telemetry.js';
 import {publicOperations,validateOperationalAction} from './operations-health.js';
@@ -15,13 +16,32 @@ const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 const fail=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
 export const agentContext=contexts;
 export function selectedAgentHost(){return contexts.getStore()?.host||'';}
-export function createPairing({kind='proxmox',name=''}={},pairingTarget){for(const [key,p] of pairings)if(p.expires<Date.now())pairings.delete(key);if(!['proxmox','docker'].includes(kind))fail('Invalid connection type');if(typeof name!=='string'||(name&&(!name.trim()||!/^[a-zA-Z0-9 _.()-]{1,100}$/.test(name))))fail('Invalid connection name');const code=crypto.randomBytes(24).toString('hex'),expires=Date.now()+600000;pairings.set(hash(code),{expires,kind,name:name.trim(),pairingTarget});return {code,kind,expiresAt:new Date(expires).toISOString()};}
+export function createPairing({kind='proxmox',name='',monitoringOnly=false}={},pairingTarget){for(const [key,p] of pairings)if(p.expires<Date.now())pairings.delete(key);if(!['proxmox','docker'].includes(kind))fail('Invalid connection type');if(typeof name!=='string'||(name&&(!name.trim()||!/^[a-zA-Z0-9 _.()-]{1,100}$/.test(name))))fail('Invalid connection name');const code=crypto.randomBytes(24).toString('hex'),expires=Date.now()+600000;pairings.set(hash(code),{expires,kind,name:name.trim(),pairingTarget,monitoringOnly:kind==='proxmox'&&monitoringOnly===true});return {code,kind,expiresAt:new Date(expires).toISOString()};}
 export function pairNode(code,name,kind='proxmox'){const digest=hash(String(code)),pairing=pairings.get(digest);if(!pairing||pairing.id||pairing.expires<Date.now())fail('Pairing code expired or invalid',401);if(kind!==pairing.kind)fail('Pairing code is for a different connection type',401);if(!/^[a-zA-Z0-9_.-]{1,100}$/.test(name))fail('Invalid node name');const id=crypto.randomUUID(),token=crypto.randomBytes(32).toString('hex');mutate(s=>{s.nodeAgents??=[];
  if(kind==='docker'&&s.nodeAgents.some(n=>n.kind==='docker'&&((n.hostname||n.name).toLowerCase()===name.toLowerCase()||pairing.pairingTarget&&n.pairingTarget===pairing.pairingTarget)))fail('This Docker host is already paired.',409);
- s.nodeAgents.push({id,...(pairing.pairingTarget?{pairingTarget}:{}),name:pairing.name||name,hostname:name,kind,tokenHash:hash(token)});});pairing.id=id;return {id,token,kind};}
+ s.nodeAgents.push({id,...(pairing.pairingTarget?{pairingTarget}:{}),name:pairing.name||name,hostname:name,kind,...(pairing.monitoringOnly?{monitoringOnly:true}:{}),tokenHash:hash(token)});});pairing.id=id;return {id,token,kind,...(pairing.monitoringOnly?{monitoringOnly:true}:{})};}
 export function pairingStatus(code){const pairing=pairings.get(hash(String(code)));if(!pairing||pairing.expires<Date.now())fail('Pairing code expired or invalid',401);return {paired:!!pairing.id,id:pairing.id||null,kind:pairing.kind};}
-export function authenticateAgent(token){const digest=hash(String(token||''));return (get().nodeAgents||[]).find(n=>n.tokenHash===digest)||fail('Agent authentication rejected',401);}
-export function agentNodes(){return (get().nodeAgents||[]).map(({id,name,hostname=name,kind='proxmox',pairingTarget})=>{const report=nodes.get(id),node={id,name,hostname,kind,...(pairingTarget?{pairingTarget}:{}),lastSeen:report?.lastSeen||null,hosts:report?.hosts||[],version:report?.version||1,revision:report?.revision||null,online:Date.now()-(report?.time||0)<90000};return {...node,update:connectorUpdateInfo(node)};});}
+// Recovery stages a replacement credential while preserving the original agent ID.
+export function stageNodeRecovery(id,node){
+ const agent=(get().nodeAgents||[]).find(n=>n.id===id&&n.kind==='proxmox'&&n.hostname===node);
+ if(!agent||agentNodes().find(n=>n.id===id)?.online||updating.has(id)||[...jobs.values()].some(j=>j.agent===id))fail('Only an offline, idle, matching Proxmox connector can be recovered.',409);
+ const token=crypto.randomBytes(32).toString('hex');
+ mutate(s=>{const n=s.nodeAgents.find(n=>n.id===id);n.recoveryTokenHash=hash(token);});
+ return {id,token,kind:'proxmox',...(agent.monitoringOnly?{monitoringOnly:true}:{})};
+}
+export function cancelNodeRecovery(id,token){
+ const agent=(get().nodeAgents||[]).find(n=>n.id===id);
+ if(agent?.recoveryTokenHash===hash(token))mutate(s=>{delete s.nodeAgents.find(n=>n.id===id).recoveryTokenHash;});
+}
+export function authenticateAgent(token){
+ const digest=hash(String(token||'')),agents=get().nodeAgents||[];
+ const current=agents.find(n=>n.tokenHash===digest);if(current)return current;
+ const replacement=agents.find(n=>n.recoveryTokenHash===digest);
+ if(!replacement)fail('Agent authentication rejected',401);
+ mutate(s=>{const n=s.nodeAgents.find(n=>n.id===replacement.id);n.tokenHash=digest;delete n.recoveryTokenHash;});
+ return get().nodeAgents.find(n=>n.id===replacement.id);
+}
+export function agentNodes(){return (get().nodeAgents||[]).map(({id,name,hostname=name,kind='proxmox',pairingTarget,monitoringOnly,recoveryTokenHash})=>{const report=nodes.get(id),node={id,name,hostname,kind,...(monitoringOnly?{monitoringOnly:true}:{}),...(recoveryTokenHash?{recoveryPending:true}:{}),...(pairingTarget?{pairingTarget}:{}),lastSeen:report?.lastSeen||null,hosts:report?.hosts||[],version:report?.version||1,revision:report?.revision||null,online:Date.now()-(report?.time||0)<90000};return {...node,update:connectorUpdateInfo(node)};});}
 export function operationalNodes(){return agentNodes().map(n=>({...n,operations:nodes.get(n.id)?.operations||null}));}
 export function agentDiskReports(){return agentNodes().map(n=>({...n,disk:nodes.get(n.id)?.disk||null}));}
 export function agentNetworkReports(){return agentNodes().map(n=>({id:n.id,hostname:n.hostname,kind:n.kind,online:n.online,version:n.version,network:nodes.get(n.id)?.network||null}));}
@@ -29,9 +49,15 @@ export function agentHosts(){return agentNodes().flatMap(n=>n.hosts.map(h=>({...
 export function revokeAgent(id){mutate(s=>{s.nodeAgents=(s.nodeAgents||[]).filter(n=>n.id!==id)});nodes.delete(id);for(const [key,j]of jobs)if(j.agent===id){j.reject(new Error('Node agent revoked'));jobs.delete(key)}}
 export function pollAgent(agent,input){
  if(!Array.isArray(input.hosts)||input.hosts.length>500)fail('Invalid host report');
- const hosts=input.hosts.map(h=>{if((agent.kind==='docker'&&h.id!=='node')||!/^(node|qemu\/\d+|lxc\/\d+)$/.test(h.id))fail('Invalid guest identity');return {id:h.id,name:String(h.name||h.id).slice(0,100),online:h.online===true,error:String(h.error||'').slice(0,400),setup:h.setup===true,status:String(h.status||'unavailable').slice(0,40)}});
+ const hosts=(agent.monitoringOnly?[]:input.hosts).map(h=>{if((agent.kind==='docker'&&h.id!=='node')||!/^(node|qemu\/\d+|lxc\/\d+)$/.test(h.id))fail('Invalid guest identity');return {id:h.id,name:String(h.name||h.id).slice(0,100),online:h.online===true,error:String(h.error||'').slice(0,400),setup:h.setup===true,status:String(h.status||'unavailable').slice(0,40)}});
  const previous=nodes.get(agent.id);
- const operations=publicOperations(input.operations,Date.now(),previous?.operations);
+ const thermalEnabled=agent.kind!=='docker'&&get().thermalCollection!==false;
+ const operationInput=thermalEnabled||!input.operations?input.operations:{...input.operations,thermalSamples:undefined};
+ const operations=publicOperations(operationInput,Date.now(),!thermalEnabled&&previous?.operations?.thermalSamples?null:previous?.operations);
+ if(agent.kind!=='docker'&&operations!==previous?.operations&&operations?.hardware?.fingerprint&&Math.abs(Date.now()/1000-operations.sampledAt)<180){
+  const prior=get().hardwareIdentities?.[agent.id],identity=hardwareIdentity(prior,operations.hardware,Date.now());
+  if(identity!==prior)mutate(state=>{state.hardwareIdentities??={};state.hardwareIdentities[agent.id]=identity;});
+ }
  if(agent.kind!=='docker' && get().thermalCollection!==false && operations && operations!==previous?.operations && Array.isArray(input.operations?.thermalSamples)){
   const samples=input.operations.thermalSamples.slice(0,512).filter(s=>s&&['system','drive'].includes(s.kind)&&typeof s.id==='string'&&/^[a-f0-9]{64}$/.test(s.id)&&typeof s.label==='string'&&Number.isFinite(s.value)&&s.value>=-80&&s.value<=200);
   if(Math.abs(Date.now()/1000-operations.sampledAt)<180)recordMeasurements(agent.id,samples.map(s=>({...s,label:s.label.slice(0,160)})),operations.sampledAt*1000);
@@ -43,7 +69,7 @@ export function pollAgent(agent,input){
  nodes.set(agent.id,{disk:recordDiskReport(agent.id,nodes.get(agent.id)?.disk,input.disk),version:Number.isInteger(input.version)&&input.version>0&&input.version<=1000?input.version:1,revision:/^[a-f0-9]{64}$/.test(input.revision||'')?input.revision:null,time:Date.now(),lastSeen:new Date().toISOString(),hosts,updatePending:input.connectorUpdatePending===true,operations,network:input.network?acceptNetworkReport(nodes.get(agent.id)?.network,input.network):null});
  for(const p of (Array.isArray(input.progress)?input.progress:[]).slice(0,20)){const j=jobs.get(p?.id);if(!j||j.agent!==agent.id||!j.onProgress)continue;for(const e of (Array.isArray(p.events)?p.events:[]).slice(0,256))j.onProgress(e);}
  for(const r of (input.results||[]).slice(0,20)){const j=jobs.get(r.id);if(!j||j.agent!==agent.id)continue;jobs.delete(r.id);if(r.error)j.reject(new Error(String(r.error).slice(0,400)));else if(typeof r.body==='string'&&r.body.length<=2500000&&Number.isInteger(r.status))j.resolve(r);else j.reject(new Error('Invalid agent response'));}
- const pending=[];if(updating.has(agent.id)||input.connectorUpdatePending===true)return {jobs:pending};for(const [id,j]of jobs)if(j.agent===agent.id&&!j.sent){j.sent=true;pending.push({id,host:j.host,path:j.path,method:j.method,body:j.body,operation:j.operation||'docker',expiresAt:j.expiresAt,...(j.onProgress?{progress:true}:{})});if(pending.length===5)break}return {jobs:pending};
+ const pending=[];if(agent.monitoringOnly||updating.has(agent.id)||input.connectorUpdatePending===true)return {jobs:pending};for(const [id,j]of jobs)if(j.agent===agent.id&&!j.sent){j.sent=true;pending.push({id,host:j.host,path:j.path,method:j.method,body:j.body,operation:j.operation||'docker',expiresAt:j.expiresAt,...(j.onProgress?{progress:true}:{})});if(pending.length===5)break}return {jobs:pending};
 }
 export function selectedAgentVersion(){const host=agentHosts().find(h=>h.id===selectedAgentHost());return agentNodes().find(n=>n.id===host?.agent)?.version||0;}
 function queueAgentRead(host,payload,duration){return new Promise((resolve,reject)=>{const id=crypto.randomUUID(),timeout=setTimeout(()=>{jobs.delete(id);reject(new Error('Node agent request timed out'))},duration);jobs.set(id,{agent:host.agent,host:host.id.slice(host.agent.length+1),...payload,expiresAt:Date.now()+duration,sent:false,resolve:r=>{clearTimeout(timeout);resolve(r)},reject:e=>{clearTimeout(timeout);reject(e)}})});}
@@ -79,7 +105,7 @@ export async function installAgentHost(identity){
 }
 
 export async function operationalAction(id,input){
- const node=agentNodes().find(n=>n.id===id);if(!node?.online)fail('Paired host is offline or unavailable',503);
+ const node=agentNodes().find(n=>n.id===id);if(node?.monitoringOnly)fail('Management actions are disabled for monitoring-only connectors',403);if(!node?.online)fail('Paired host is offline or unavailable',503);
  if(node.version<7)fail('Update this connector to version 7 for operational tools',409);
  if(updating.has(id)||nodes.get(id)?.updatePending||[...jobs.values()].some(j=>j.agent===id&&j.operation==='operations'))fail('Another operational action or connector update is running on this host',409);
  const body=validateOperationalAction(input),duration=body.action==='install-tools'?360000:25000;
