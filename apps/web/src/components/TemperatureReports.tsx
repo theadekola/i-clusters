@@ -8,6 +8,8 @@ import {reportCluster,clusterReportFilename} from '../cluster-context';
 import {reportCsv} from '../backup-reports';
 import {Card,Modal} from './UI';
 import AutomaticNodePairing from './AutomaticNodePairing';
+import ConnectionActionDialog,{type ConnectionAction} from './ConnectionActionDialog';
+import ConnectorUpdateDialog from './ConnectorUpdateDialog';
 
 type Sensor={id:string;kind:'system'|'drive'|'power';label:string;minimum:number;maximum:number;lastSeen:number;latest:number|null};
 type Series=Sensor & {points:{time:number;value:number|null;minimum:number|null;maximum:number|null}[]};
@@ -18,6 +20,7 @@ const ranges=[['day','Last 24 hours'],['week','Last 7 days'],['month','Last 30 d
 export default function TemperatureReports({role,power=false}:{role?:string;power?:boolean}){
  const [host,setHost]=useState(''),[period,setPeriod]=useState('day'),[system,setSystem]=useState(''),[drive,setDrive]=useState('');
  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
+ const [maintenance,setMaintenance]=useState<ConnectionAction|'update'|null>(null);
  const [alertDraft,setAlertDraft]=useState<{enabled:boolean;system:number;drive:number}|null>(null);
  const [trustPin,setTrustPin]=useState(''),[trustApproved,setTrustApproved]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -32,7 +35,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const report=live.data,selected=report?.hosts?.find(h=>h.id===report.host);
  const fallback=useApi<{readings:(Pick<Sensor,'id'|'label'|'latest'>&{lastSeen:number|null})[]}|null>(
    !power&&report?.enabled&&selected&&(selected.paired===false||!selected.online||selected.version<11)?'/monitoring/temperatures/drives?'+new URLSearchParams({node:selected.name}):null,null,60000);
- const diagnostics=useApi<{connector:string;hardware:{manufacturer:string;model:string;cpu:string;tools:Record<string,boolean>}|null;identity:{current:{manufacturer:string;model:string;cpu:string;observedAt:string};previous:{manufacturer:string;model:string;cpu:string;observedAt:string}|null}|null;checks:{key:string;status:string;detail:string|number}[];lastSeen:string|null}|null>(!power&&selected?'/monitoring/temperatures/diagnostics?'+new URLSearchParams({node:selected.name}):null,null,60000);
+ const diagnostics=useApi<{connector:string;hardware:{manufacturer:string;model:string;cpu:string;tools:Record<string,boolean>}|null;identity:{current:{manufacturer:string;model:string;cpu:string;observedAt:string};previous:{manufacturer:string;model:string;cpu:string;observedAt:string}|null}|null;checks:{key:string;status:string;detail:string|number}[];lastSeen:string|null;update:{available?:boolean;version:number;revision:string}|null;monitoringOnly:boolean}|null>(!power&&selected?'/monitoring/temperatures/diagnostics?'+new URLSearchParams({node:selected.name}):null,null,60000);
 
  const ssh=useApi<{host:string;port:number;observed:string|null;expected:string[];status:string}|null>(!power&&role==='owner'&&selected&&diagnosticsOpen?'/monitoring/temperatures/ssh-identity?'+new URLSearchParams({node:selected.name}):null,null,0);
  const alertPolicy=useApi<{enabled:boolean;system:number;drive:number}|null>(!power&&role==='owner'?'/monitoring/temperatures/alerts':null,null,0);
@@ -64,7 +67,10 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
    const a=document.createElement('a');a.href=url;a.download=clusterReportFilename((power?'power-':'temperatures-')+period+'.csv');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
+ const pairedNode=selected&&selected.paired!==false?{id:selected.id,name:selected.name,hostname:selected.name,update:diagnostics.data?.update}:null;
+ const refreshMonitoring=()=>{void live.refresh();void diagnostics.refresh();void fallback.refresh()};
  return <section aria-label={power?'Node power':'Temperature reports'} className="thermal-reports">
+   {maintenance&&pairedNode&&role==='owner'&&(maintenance==='update'?<ConnectorUpdateDialog node={pairedNode} onClose={()=>setMaintenance(null)} onUpdated={refreshMonitoring}/>:<ConnectionActionDialog node={pairedNode} target="node" targetName={pairedNode.name} action={maintenance} onClose={()=>setMaintenance(null)} onChanged={refreshMonitoring}/>)}
    {setupNode&&role==='owner'&&<Modal open portal closeDisabled={pairingBusy} onClose={closePairing} title="Set up temperature collection">
     <div className="node-pairing ssh-pairing-popup"><AutomaticNodePairing node={setupNode} temperature recoveryId={recoveryId||undefined} onBusy={setPairingBusy} onComplete={()=>{
       closePairing();setSystem('');setDrive('');void live.refresh();
@@ -87,6 +93,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
     {fallback.data&&<p>SMART snapshot: {fallback.data.readings.filter(d=>d.latest!==null).length} of {fallback.data.readings.length} drives reporting.</p>}
     <p>Diagnostics are read-only. Existing connections are not removed. Use the existing connector update or recovery options in Settings if a pairing is already registered.</p></>}
     {role==='owner'&&<><h4>SSH host identity</h4>{ssh.loading&&<p role="status">Checking SSH host key…</p>}{ssh.error&&<p role="alert">{ssh.error}</p>}{ssh.data&&<><p>{ssh.data.host}:{ssh.data.port} · {ssh.data.status}</p><p>Observed: {ssh.data.observed||'Not available'}</p>{ssh.data.expected.map(pin=><p key={pin}>Trusted: {pin}</p>)}{['changed','unverified'].includes(ssh.data.status)&&<p role="alert">Verify the fingerprint through a trusted console before authorising changes. No SSH trust records were changed.</p>}{ssh.data.status==='changed'&&<div className="form-grid"><label>Fingerprint verified independently<input value={trustPin} autoComplete="off" onChange={e=>{setTrustPin(e.target.value);setTrustApproved(false)}} placeholder="SHA256:…"/></label><label><input type="checkbox" checked={trustApproved} onChange={e=>setTrustApproved(e.target.checked)}/> Approve replacing SSH trust for this address. Saved credentials are retained but fresh credentials are required.</label><button type="button" className="btn secondary" disabled={busy||!trustApproved||!trustPin||trustPin.trim()!==ssh.data.observed||window.location.protocol!=='https:'} onClick={replaceTrust}>Approve verified SSH identity</button></div>}</>}</>}
+    {pairedNode&&role==='owner'&&<div className="action-row"><button type="button" className="btn secondary" onClick={()=>setMaintenance('connector-check')}>Check Connector</button>{!selected?.online&&<button type="button" className="btn secondary" onClick={()=>setMaintenance('connector-start')}>Start Connector</button>}{diagnostics.data?.update?.available&&<button type="button" className="btn secondary" onClick={()=>setMaintenance('update')}>Update Connector</button>}{diagnostics.data?.hardware?.tools?.smartctl===false&&<button type="button" className="btn secondary" onClick={()=>setMaintenance('monitoring-tools')}>Install Monitoring Tools</button>}</div>}
     {diagnostics.loading&&<p role="status">Checking monitoring availability…</p>}</Card>}
    {selected?.paired===false&&<p role="status">Pair a connector on the physical Proxmox node to collect readings. {!power&&role==='owner'&&!selected.pairingConflict
      ?<button type="button" className="btn primary" onClick={()=>setSetupNode(selected.name)}>Set up temperature collection</button>
@@ -97,6 +104,12 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    <label>System limit (°C)<input type="number" min="40" max="110" step="1" value={alertForm.system} onChange={e=>setAlertDraft({...alertForm,system:Number(e.target.value)})}/></label>
    <label>Drive limit (°C)<input type="number" min="30" max="90" step="1" value={alertForm.drive} onChange={e=>setAlertDraft({...alertForm,drive:Number(e.target.value)})}/></label>
    <button className="btn secondary" type="button" disabled={busy||!alertDraft||!Number.isInteger(alertForm.system)||alertForm.system<40||alertForm.system>110||!Number.isInteger(alertForm.drive)||alertForm.drive<30||alertForm.drive>90} onClick={saveAlertPolicy}>Save alert settings</button></div></Card>}
+   {!power&&selected&&<div className="performance-charts">{(['system','drive'] as const).map(kind=>{
+    const fresh=(report?.sensors||[]).filter(s=>s.kind===kind&&s.latest!==null&&selected.online&&Date.now()-s.lastSeen<=180000);
+    const snapshots=kind==='drive'?(fallback.data?.readings||[]).filter(s=>s.latest!==null&&s.lastSeen!==null&&Date.now()-s.lastSeen<=180000):[];
+    const values=fresh.length?fresh:snapshots;
+    return <Card key={kind}><h3>{kind==='system'?'System sensors reporting':'Drives reporting temperatures'}</h3><strong>{values.length}</strong><p>{values.length?values.map(s=>display(s.latest)).join(' · '):'No current readings'}</p><small>{fresh.length?'Connector readings':snapshots.length?'Proxmox SMART snapshot':'Not reported'}</small></Card>;
+   })}</div>}
    <div className="performance-charts">{(power?(['power'] as const):(['system','drive'] as const)).map(kind=>{
     const series=report?.series?.find(s=>s.kind===kind);
     const readings=report?.sensors?.filter(s=>s.kind===kind)||[];
