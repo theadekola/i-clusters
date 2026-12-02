@@ -1,0 +1,23 @@
+name: Monitoring language catalogue verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/src/**'
+      - 'apps/api/src/**'
+      - '.github/workflows/monitoring-catalogue.yml'
+permissions:
+  contents: read
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix apps/web
+      - name: Report catalogue delta
+        working-directory: apps/web
+        run: |
+          node --input-type=module -e 'import {collect} from "./scripts/i18n-catalog.mjs"; import fs from "node:fs";const old=Object.keys(JSON.parse(fs.readFileSync("src/i18n/packs/en.json")));const next=collect().keys;console.log("CATALOGUE_DELTA="+JSON.stringify({add:next.filter(k=>!old.includes(k)),remove:old.filter(k=>!next.includes(k)),count:next.length}));'
