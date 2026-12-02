@@ -18,6 +18,8 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  };
  const [resumeJob,setResumeJob]=useState('');
  const [freshCredentials,setFreshCredentials]=useState(false);
+ const [identityStatus,setIdentityStatus]=useState(''),[verifiedPin,setVerifiedPin]=useState('');
+ const identityReady=!temperature||kind!=='proxmox'||identityStatus==='verified'||identityStatus==='unverified'&&verifiedPin.trim()===fingerprint&&!!fingerprint;
  const useSavedAccess=temperature&&kind==='proxmox'&&target?.hasSavedAccess&&!freshCredentials&&!resumeJob;
  const [installDocker,setInstallDocker]=useState(false);
  const [agentSetupOpen,setAgentSetupOpen]=useState(false),[agentBusy,setAgentBusy]=useState(false);
@@ -26,11 +28,18 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  useEffect(()=>{onBusy(busy||agentBusy);return()=>onBusy(false)},[busy,agentBusy,onBusy]);
  useEffect(()=>{const controller=new AbortController();setReading(true);setTarget((previous:any)=>previous?.guestAgentSetup?previous:null);setFingerprint('');setConsent(false);setError('');api(endpoint+'/target?node='+encodeURIComponent(node)+(temperature?'&temperature=1':''),{signal:controller.signal}).then(r=>{if(!controller.signal.aborted){setTarget(r);if(!r.guestAgentSetup)setAgentSetupOpen(false);if(r.job?.id!==resumeJob||r.job?.state!=='interrupted')setJob(r.job||null)}}).catch(e=>{if(!controller.signal.aborted){setTarget(null);setError(e.message)}}).finally(()=>{if(!controller.signal.aborted)setReading(false)});return()=>controller.abort()},[node,retry,resumeJob]);
- useEffect(()=>{setFingerprint('');setChecking(false);if(!target?.host||!secure||busy||job?.id||useSavedAccess)return;const controller=new AbortController();setChecking(true);const timer=setTimeout(()=>api('/ssh/fingerprint',{method:'POST',signal:controller.signal,body:JSON.stringify({host:target.host,port,target:target.sshTarget||'node:'+node})}).then(r=>{if(!controller.signal.aborted){if(!r.fingerprint)throw Error('No SSH fingerprint was returned.');setFingerprint(r.fingerprint)}}).catch(e=>{if(!controller.signal.aborted)setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setChecking(false)}),250);return()=>{clearTimeout(timer);controller.abort()}},[target,port,node,secure,busy,job?.id,useSavedAccess]);
+ useEffect(()=>{setFingerprint('');setIdentityStatus('');setVerifiedPin('');setChecking(false);if(!target?.host||!secure||busy||job?.id||useSavedAccess)return;const controller=new AbortController();setChecking(true);const timer=setTimeout(()=>(temperature&&kind==='proxmox'?api('/monitoring/temperatures/ssh-identity?'+new URLSearchParams({node,port}),{signal:controller.signal}):api('/ssh/fingerprint',{method:'POST',signal:controller.signal,body:JSON.stringify({host:target.host,port,target:target.sshTarget||'node:'+node})})).then(r=>{if(!controller.signal.aborted){
+   if(temperature&&kind==='proxmox'){
+    setIdentityStatus(r.status);
+    if(r.status==='changed')throw Error('SSH host identity changed. Existing trust is preserved. Verify the new host before requesting a trust change.');
+    if(!r.observed)throw Error('No SSH fingerprint was returned.');
+    setFingerprint(r.observed);
+   }else{if(!r.fingerprint)throw Error('No SSH fingerprint was returned.');setFingerprint(r.fingerprint)}
+  }}).catch(e=>{if(!controller.signal.aborted)setError(e.message)}).finally(()=>{if(!controller.signal.aborted)setChecking(false)}),250);return()=>{clearTimeout(timer);controller.abort()}},[target,port,node,secure,busy,job?.id,useSavedAccess]);
  useEffect(()=>{if(!job?.id||!['connecting','checking','installing','verifying','unverified','interrupted'].includes(job.state))return;const controller=new AbortController();let timer:ReturnType<typeof setTimeout>;const poll=async()=>{try{const result=await api(endpoint+'/'+encodeURIComponent(job.id),{signal:controller.signal});if(!controller.signal.aborted){setJob(result.job);setError('');if(['connecting','checking','installing','verifying','unverified','interrupted'].includes(result.job.state))timer=setTimeout(poll,2000)}}catch(e:any){if(!controller.signal.aborted){setError(e.message+' Installation may still be running; this page will recheck.');timer=setTimeout(poll,3000)}}};timer=setTimeout(poll,1000);return()=>{clearTimeout(timer);controller.abort()}},[job?.id]);
  const submit=async(e:React.FormEvent)=>{
   e.preventDefault();
-  if(!secure||busy||!target?.host||!consent||job||(!useSavedAccess&&(!fingerprint||!username||(needsPassword&&!password)||(useKey&&!keyFile))))return;
+  if(!secure||busy||!target?.host||!consent||job||(!useSavedAccess&&(!identityReady||!fingerprint||!username||(needsPassword&&!password)||(useKey&&!keyFile))))return;
   setSubmitting(true);setError('');
   try{
    if(keyFile&&(!keyFile.size||keyFile.size>65536))throw Error('Choose an SSH private key file up to 64 KiB.');
@@ -85,9 +94,10 @@ export default function AutomaticNodePairing({node,onComplete,onBusy,onBack,kind
  </>}
  {!job&&<>
  {kind==='docker'&&<label className="cluster-wide"><span><input type="checkbox" checked={installDocker} onChange={e=>setInstallDocker(e.target.checked)}/> Install Docker if missing on Debian or Ubuntu and start its service if needed.</span></label>}
+ {temperature&&kind==='proxmox'&&!useSavedAccess&&fingerprint&&<div className="cluster-wide"><p>Observed SSH fingerprint: {fingerprint}</p>{identityStatus==='unverified'&&<label>Independently verified SSH fingerprint<input value={verifiedPin} autoComplete="off" onChange={e=>{setVerifiedPin(e.target.value);setConsent(false)}} placeholder="SHA256:…"/><small>Compare using the trusted server console or an existing trusted record. The network probe does not establish trust by itself.</small></label>}</div>}
  <label className="cluster-wide"><span><input aria-label="Approve automatic node pairing" type="checkbox" required checked={consent} disabled={busy||!!job} onChange={e=>setConsent(e.target.checked)}/> Install the connector and start its service on {node}.</span></label></>}</>}
  {job&&<p role={job.state==='failed'?'alert':'status'} className={job.state==='failed'?'cluster-wide error':'cluster-wide'}>{!['completed','failed','unverified','interrupted'].includes(job.state)&&<ReportLoading inline/>}{job.message}</p>}{error&&<p role="alert" className="cluster-wide error">{error}</p>}
- <div className="action-row pairing-actions">{!job&&<><button type="submit" className="btn primary" aria-busy={!!(busy||checking)} disabled={!secure||busy||checking||!target?.host||!consent||(!useSavedAccess&&(!fingerprint||!username||(needsPassword&&!password)||(useKey&&!keyFile)))}>{busy?'Starting setup…':'Install, Pair & Verify Automatically'}</button><RefreshButton local indicator type="button" className="btn secondary" aria-busy={reading||checking} disabled={busy} onClick={()=>{setRetry(r=>r+1);clearCredentials()}}>Recheck Node</RefreshButton></>}
+ <div className="action-row pairing-actions">{!job&&<><button type="submit" className="btn primary" aria-busy={!!(busy||checking)} disabled={!secure||busy||checking||!target?.host||!consent||(!useSavedAccess&&(!identityReady||!fingerprint||!username||(needsPassword&&!password)||(useKey&&!keyFile)))}>{busy?'Starting setup…':'Install, Pair & Verify Automatically'}</button><RefreshButton local indicator type="button" className="btn secondary" aria-busy={reading||checking} disabled={busy} onClick={()=>{setRetry(r=>r+1);clearCredentials()}}>Recheck Node</RefreshButton></>}
  {(job?.state==='failed'||job?.state==='interrupted')&&<button type="button" className="btn secondary" onClick={()=>{
   setResumeJob(job.state==='interrupted'?job.id:'');
   if(job.action==='docker-missing'||job.action==='docker-start')setInstallDocker(true);
