@@ -64,6 +64,8 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 '''
+    if payload.get('monitoringOnly') is True and not docker:
+        text=text.replace('[Service]\n','[Service]\nNoNewPrivileges=yes\nProtectHome=yes\nPrivateTmp=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\n')
     lock=root/'run/iclusters-pairing.lock';lock.parent.mkdir(parents=True,exist_ok=True)
     with open(lock,'a') as handle:
         os.chmod(lock,0o600);fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
