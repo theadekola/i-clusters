@@ -18,6 +18,7 @@ const ranges=[['day','Last 24 hours'],['week','Last 7 days'],['month','Last 30 d
 export default function TemperatureReports({role,power=false}:{role?:string;power?:boolean}){
  const [host,setHost]=useState(''),[period,setPeriod]=useState('day'),[system,setSystem]=useState(''),[drive,setDrive]=useState('');
  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
+ const [alertDraft,setAlertDraft]=useState<{enabled:boolean;system:number;drive:number}|null>(null);
  const [trustPin,setTrustPin]=useState(''),[trustApproved,setTrustApproved]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [recoveryId,setRecoveryId]=useState('');
@@ -34,6 +35,14 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const diagnostics=useApi<{connector:string;hardware:{manufacturer:string;model:string;cpu:string;tools:Record<string,boolean>}|null;identity:{current:{manufacturer:string;model:string;cpu:string;observedAt:string};previous:{manufacturer:string;model:string;cpu:string;observedAt:string}|null}|null;checks:{key:string;status:string;detail:string|number}[];lastSeen:string|null}|null>(!power&&selected?'/monitoring/temperatures/diagnostics?'+new URLSearchParams({node:selected.name}):null,null,60000);
 
  const ssh=useApi<{host:string;port:number;observed:string|null;expected:string[];status:string}|null>(!power&&role==='owner'&&selected&&diagnosticsOpen?'/monitoring/temperatures/ssh-identity?'+new URLSearchParams({node:selected.name}):null,null,0);
+ const alertPolicy=useApi<{enabled:boolean;system:number;drive:number}|null>(!power&&role==='owner'?'/monitoring/temperatures/alerts':null,null,0);
+ const alertForm=alertDraft||alertPolicy.data;
+ async function saveAlertPolicy(){
+  if(!alertForm)return;
+  setBusy(true);setError('');
+  try{await api('/monitoring/temperatures/alerts',{method:'PUT',body:JSON.stringify(alertForm)});await alertPolicy.refresh();setAlertDraft(null);}
+  catch(e:any){setError(e.message)}finally{setBusy(false)}
+ }
  async function replaceTrust(){
   if(!selected||!ssh.data||ssh.data.status!=='changed'||!trustApproved||trustPin.trim()!==ssh.data.observed)return;
   setBusy(true);setError('');
@@ -83,6 +92,11 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
      ?<button type="button" className="btn primary" onClick={()=>setSetupNode(selected.name)}>Set up temperature collection</button>
      :<Link to="/settings?tab=Connections">Manage Connections</Link>}</p>}
    {selected&&selected.paired!==false&&(!selected.online||selected.version<11)&&<p role="status">{!selected.online?'Connector offline. Showing retained readings.':'Update this connector to collect temperatures.'} {!power&&role==='owner'&&<><Link to="/settings?tab=Connections">Manage existing connector</Link>{!selected.online&&<button type="button" className="btn secondary" onClick={()=>{setRecoveryId(selected.id);setSetupNode(selected.name)}}>Recover missing connector</button>}</>}</p>}
+   {!power&&role==='owner'&&alertForm&&<Card><h3>Temperature alerts</h3><p className="muted">Optional cluster-wide thresholds in Celsius. Check each device's manufacturer limits before enabling. Missing or stale readings cannot resolve an alert.</p>
+   <div className="form-grid"><label><input type="checkbox" checked={alertForm.enabled} onChange={e=>setAlertDraft({...alertForm,enabled:e.target.checked})}/> Enable temperature alerts</label>
+   <label>System limit (°C)<input type="number" min="40" max="110" step="1" value={alertForm.system} onChange={e=>setAlertDraft({...alertForm,system:Number(e.target.value)})}/></label>
+   <label>Drive limit (°C)<input type="number" min="30" max="90" step="1" value={alertForm.drive} onChange={e=>setAlertDraft({...alertForm,drive:Number(e.target.value)})}/></label>
+   <button className="btn secondary" type="button" disabled={busy||!alertDraft||!Number.isInteger(alertForm.system)||alertForm.system<40||alertForm.system>110||!Number.isInteger(alertForm.drive)||alertForm.drive<30||alertForm.drive>90} onClick={saveAlertPolicy}>Save alert settings</button></div></Card>}
    <div className="performance-charts">{(power?(['power'] as const):(['system','drive'] as const)).map(kind=>{
     const series=report?.series?.find(s=>s.kind===kind);
     const readings=report?.sensors?.filter(s=>s.kind===kind)||[];
