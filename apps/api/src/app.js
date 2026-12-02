@@ -22,6 +22,7 @@ import {dashboardHistory} from './dashboard-history.js';
 import {createReportPerformance} from './report-performance.js';
 import {createRecoveryTests} from './recovery-tests.js';
 import {operationsView} from './operations-health.js';
+import {hardwareDiagnostics} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
 import {sessionResponse,refreshCredential,browserSession} from './browser-sessions.js';
@@ -482,9 +483,15 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/storage/snapshots/browse',async req=>{const id=required(req.query.id,'Snapshot');const list=await truenas('pool.snapshot.query',[[['id','=',id]]]);if(!list.some(s=>(s.id||s.name)===id))throw httpError('Snapshot not found',404);const split=id.lastIndexOf('@'),dataset=id.slice(0,split),name=id.slice(split+1);if(split<1||!name||/[\/\\]/.test(name)||['.','..'].includes(name))throw httpError('Invalid snapshot path');const root=await datasetRoot(dataset);return {path:`${root}/.zfs/snapshot/${name}`,entries:await truenas('filesystem.listdir',[`${root}/.zfs/snapshot/${name}`,[],{limit:200}])};});
  const sensorNodes=async()=>physicalReportNodes((await monitor.sample()).proxmox?.nodes,agentNodes());
  read('/monitoring/temperatures/drives',async req=>{
-  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&host.paired===false);
+  const node=(await sensorNodes()).find(host=>host.name===req.query.node&&(host.paired===false||!host.online||host.version<11));
   if(!node||get().thermalCollection===false)return {readings:[]};
   return driveTemperatures(node.name);
+ });
+ read('/monitoring/temperatures/diagnostics',async req=>{
+  const hosts=await sensorNodes(),host=hosts.find(n=>n.name===req.query.node);
+  if(!host)throw httpError('Proxmox node not found',404);
+  const enabled=get().thermalCollection!==false,report=temperatureReport(hosts,{host:host.id,period:'day'},enabled);
+  return hardwareDiagnostics({host,report,enabled,agent:operationalNodes().find(n=>n.id===host.id),identity:get().hardwareIdentities?.[host.id]});
  });
  read('/monitoring/temperatures',async req=>temperatureReport(await sensorNodes(),req.query,get().thermalCollection!==false));
  read('/operations/power',async req=>temperatureReport(await sensorNodes(),req.query,true,Date.now(),true),'admin');
