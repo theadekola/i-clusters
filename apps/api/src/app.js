@@ -22,7 +22,7 @@ import {createHistoryCleanup} from './alert-history-cleanup.js';
 import {dashboardHistory} from './dashboard-history.js';
 import {createReportPerformance} from './report-performance.js';
 import {createRecoveryTests} from './recovery-tests.js';
-import {operationsView} from './operations-health.js';
+import {defaultThermalPolicy,validateThermalPolicy,operationsView} from './operations-health.js';
 import {hardwareDiagnostics} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
@@ -508,6 +508,11 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const current=await nodePairing.target(host.name);
   if(current.connectionId!==target.connectionId||current.host!==target.host)throw httpError('Proxmox connection changed.',409);
   return replaceSSHHostTrust(target.host,port,fingerprint,req.body.expected);
+ });
+ read('/monitoring/temperatures/alerts',()=>({...defaultThermalPolicy,...get().thermalAlertPolicy}));
+ action('put','/monitoring/temperatures/alerts','owner','monitoring.temperature.alert-policy',req=>{
+  const policy=validateThermalPolicy(req.body);
+  mutate(state=>{state.thermalAlertPolicy=policy});return policy;
  });
  read('/monitoring/temperatures/diagnostics',async req=>{
   const hosts=await sensorNodes(),host=hosts.find(n=>n.name===req.query.node);
