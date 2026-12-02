@@ -18,6 +18,7 @@ const ranges=[['day','Last 24 hours'],['week','Last 7 days'],['month','Last 30 d
 export default function TemperatureReports({role,power=false}:{role?:string;power?:boolean}){
  const [host,setHost]=useState(''),[period,setPeriod]=useState('day'),[system,setSystem]=useState(''),[drive,setDrive]=useState('');
  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
+ const [trustPin,setTrustPin]=useState(''),[trustApproved,setTrustApproved]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [recoveryId,setRecoveryId]=useState('');
  const [setupNode,setSetupNode]=useState(''),[pairingBusy,setPairingBusy]=useState(false);
@@ -33,6 +34,12 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const diagnostics=useApi<{connector:string;hardware:{manufacturer:string;model:string;cpu:string;tools:Record<string,boolean>}|null;identity:{current:{manufacturer:string;model:string;cpu:string;observedAt:string};previous:{manufacturer:string;model:string;cpu:string;observedAt:string}|null}|null;checks:{key:string;status:string;detail:string|number}[];lastSeen:string|null}|null>(!power&&selected?'/monitoring/temperatures/diagnostics?'+new URLSearchParams({node:selected.name}):null,null,60000);
 
  const ssh=useApi<{host:string;port:number;observed:string|null;expected:string[];status:string}|null>(!power&&role==='owner'&&selected&&diagnosticsOpen?'/monitoring/temperatures/ssh-identity?'+new URLSearchParams({node:selected.name}):null,null,0);
+ async function replaceTrust(){
+  if(!selected||!ssh.data||ssh.data.status!=='changed'||!trustApproved||trustPin.trim()!==ssh.data.observed)return;
+  setBusy(true);setError('');
+  try{await api('/monitoring/temperatures/ssh-trust',{method:'POST',body:JSON.stringify({node:selected.name,host:ssh.data.host,port:ssh.data.port,expected:ssh.data.expected,verifiedFingerprint:trustPin.trim(),confirm:true})});setTrustPin('');setTrustApproved(false);await ssh.refresh();}
+  catch(e:any){setError(e.message)}finally{setBusy(false)}
+ }
  async function toggle(){
    if(!report)return;
    setBusy(true);setError('');
@@ -56,7 +63,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    </Modal>}
    {power&&<h2>Node power</h2>}
    <div className="header-actions">
-    <label>Proxmox node <select value={selected?.id||''} onChange={e=>{setHost(e.target.value);setSystem('');setDrive('');setPowerSensor('')}}>{!selected&&<option value="">No Proxmox nodes</option>}{report?.hosts?.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
+    <label>Proxmox node <select value={selected?.id||''} onChange={e=>{setHost(e.target.value);setTrustPin('');setTrustApproved(false);setSystem('');setDrive('');setPowerSensor('')}}>{!selected&&<option value="">No Proxmox nodes</option>}{report?.hosts?.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
     <label>Report period <select value={period} onChange={e=>setPeriod(e.target.value)}>{ranges.map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
     {!power&&['owner','admin'].includes(role||'')&&<label><input type="checkbox" role="switch" checked={report?.enabled===true} disabled={!report||busy} onChange={toggle}/> Collect temperatures</label>}
     {!power&&selected&&<button className="btn secondary" type="button" onClick={()=>{setDiagnosticsOpen(v=>!v);void diagnostics.refresh();void fallback.refresh();void live.refresh();if(diagnosticsOpen)void ssh.refresh()}}>Run hardware diagnostics</button>}
@@ -70,7 +77,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
     <div className="table-wrap"><table><thead><tr><th>Check</th><th>Status</th><th>Result</th></tr></thead><tbody>{diagnostics.data.checks.map(check=><tr key={check.key}><th scope="row">{check.key}</th><td>{check.status}</td><td>{check.detail}</td></tr>)}</tbody></table></div>
     {fallback.data&&<p>SMART snapshot: {fallback.data.readings.filter(d=>d.latest!==null).length} of {fallback.data.readings.length} drives reporting.</p>}
     <p>Diagnostics are read-only. Existing connections are not removed. Use the existing connector update or recovery options in Settings if a pairing is already registered.</p></>}
-    {role==='owner'&&<><h4>SSH host identity</h4>{ssh.loading&&<p role="status">Checking SSH host key…</p>}{ssh.error&&<p role="alert">{ssh.error}</p>}{ssh.data&&<><p>{ssh.data.host}:{ssh.data.port} · {ssh.data.status}</p><p>Observed: {ssh.data.observed||'Not available'}</p>{ssh.data.expected.map(pin=><p key={pin}>Trusted: {pin}</p>)}{['changed','unverified'].includes(ssh.data.status)&&<p role="alert">Verify the fingerprint through a trusted console before authorising changes. No SSH trust records were changed.</p>}</>}</>}
+    {role==='owner'&&<><h4>SSH host identity</h4>{ssh.loading&&<p role="status">Checking SSH host key…</p>}{ssh.error&&<p role="alert">{ssh.error}</p>}{ssh.data&&<><p>{ssh.data.host}:{ssh.data.port} · {ssh.data.status}</p><p>Observed: {ssh.data.observed||'Not available'}</p>{ssh.data.expected.map(pin=><p key={pin}>Trusted: {pin}</p>)}{['changed','unverified'].includes(ssh.data.status)&&<p role="alert">Verify the fingerprint through a trusted console before authorising changes. No SSH trust records were changed.</p>}{ssh.data.status==='changed'&&<div className="form-grid"><label>Fingerprint verified independently<input value={trustPin} autoComplete="off" onChange={e=>{setTrustPin(e.target.value);setTrustApproved(false)}} placeholder="SHA256:…"/></label><label><input type="checkbox" checked={trustApproved} onChange={e=>setTrustApproved(e.target.checked)}/> Approve replacing SSH trust for this address. Saved credentials are retained but fresh credentials are required.</label><button type="button" className="btn secondary" disabled={busy||!trustApproved||!trustPin||trustPin.trim()!==ssh.data.observed||window.location.protocol!=='https:'} onClick={replaceTrust}>Approve verified SSH identity</button></div>}</>}</>}
     {diagnostics.loading&&<p role="status">Checking monitoring availability…</p>}</Card>}
    {selected?.paired===false&&<p role="status">Pair a connector on the physical Proxmox node to collect readings. {!power&&role==='owner'&&!selected.pairingConflict
      ?<button type="button" className="btn primary" onClick={()=>setSetupNode(selected.name)}>Set up temperature collection</button>
