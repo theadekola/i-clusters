@@ -7,7 +7,7 @@ import {deflateSync} from 'node:zlib';
 import {clusterConfig} from './cluster-config.js';
 import {pve} from './connectors.js';
 import {targetSSHHost} from './ssh-target.js';
-import {createPairing,pairNode,revokeAgent,agentNodes} from './node-agents.js';
+import {createPairing,pairNode,revokeAgent,agentNodes,stageNodeRecovery,cancelNodeRecovery} from './node-agents.js';
 import {parseSSHPrivateKey,sshAuthentication,sshAuthenticationMessages,lxcRootLoginMessage} from './ssh-password.js';
 import {connectorSource,connectorRelease} from './connector-release.js';
 const script=readFileSync(new URL('./agent-assets/pair-node-ssh.py',import.meta.url),'utf8');
@@ -23,7 +23,7 @@ export function executePairingSSH(client,username,password,payload){return new P
  const command='python3 -c '+quote(script),shell=username==='root'?command:"sudo -k -S -p '' /usr/bin/python3 -c "+quote(script);
  client.exec(shell,(error,stream)=>{if(error)return finish(fail('SSH installation could not start.',422));stream.on('data',chunk=>{output=(output+chunk.toString()).slice(-8192)});stream.stderr?.on('data',()=>{});stream.on('error',()=>finish(interrupted('SSH installation was interrupted. Inspect the connector service before retrying.',422)));stream.on('close',code=>{let result;try{result=JSON.parse(output)}catch{return finish(interrupted('SSH installation did not return a verification result. Check root/sudo access.',422))}if(code!==0||result.error)return finish(Object.assign(fail(messages[result.error]||'Connector installation failed. Inspect the node before retrying.',422),{reason:result.error}));finish(null,result)});stream.end((username==='root'?'':password+'\n')+'ICLUSTERS_PAIRING_V1\n'+JSON.stringify(payload));});
 });}
-export function createAutomaticNodePairing({config=clusterConfig,query=pve,nodes=agentNodes,pairing=createPairing,pair=pairNode,revoke=revokeAgent,clientFactory=()=>new Client(),run=executePairingSSH,origin=()=>process.env.WEB_ORIGIN?.split(',')[0],ca=()=>existsSync('/run/iclusters/ca/controller-ca.pem')?readFileSync('/run/iclusters/ca/controller-ca.pem','utf8'):'',now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),heartbeatTimeout=60000,kind='proxmox',resolveTarget,assertAvailable,readyHost=()=>true}={}){
+export function createAutomaticNodePairing({config=clusterConfig,query=pve,nodes=agentNodes,pairing=createPairing,pair=pairNode,revoke=revokeAgent,stageRecovery=stageNodeRecovery,cancelRecovery=cancelNodeRecovery,clientFactory=()=>new Client(),run=executePairingSSH,origin=()=>process.env.WEB_ORIGIN?.split(',')[0],ca=()=>existsSync('/run/iclusters/ca/controller-ca.pem')?readFileSync('/run/iclusters/ca/controller-ca.pem','utf8'):'',now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),heartbeatTimeout=60000,kind='proxmox',resolveTarget,assertAvailable,readyHost=()=>true}={}){
  const jobs=new Map(),running=new Map(),recovery=new WeakMap();
  const exists=job=>nodes().some(n=>n.id===job.agentId);
  const binding=()=>crypto.createHash('sha256').update(JSON.stringify(config())).digest('hex');
@@ -35,7 +35,7 @@ export function createAutomaticNodePairing({config=clusterConfig,query=pve,nodes
 if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/:/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/).test(node))throw fail('Select a valid Proxmox node.');return node};
  const controller=()=>{let url;try{url=new URL(origin())}catch{throw fail('Configure the controller WEB_ORIGIN as its reachable HTTPS address.',409)}if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw fail('Configure a reachable HTTPS controller origin without credentials or a path.',409);return url.origin+(process.env.ICLUSTERS_CLUSTER_PROFILE?'/api/cluster-profiles/'+process.env.ICLUSTERS_CLUSTER_PROFILE:'')};
  const readTarget=async node=>{nodeName(node);const c=config(),bound=binding(),resolved=resolveTarget?await resolveTarget(node,c):{host:await targetSSHHost('node:'+node,(path)=>query(path,{},c))};if(binding()!==bound)throw fail('The Proxmox connection changed. Reopen setup.',409);return {node,...resolved,port:22,connectionId:bound,controller:controller()}};
- const fresh=job=>nodes().some(n=>n.id===job.agentId&&(n.hostname===(job.hostname||job.node))&&readyHost(n)&&n.online&&n.version===connectorRelease.version&&n.revision===connectorRelease.revision&&Date.parse(n.lastSeen)>=Date.parse(job.startedAt));
+ const fresh=job=>nodes().some(n=>n.id===job.agentId&&(!job.recoveryId||!n.recoveryPending)&&(n.hostname===(job.hostname||job.node))&&readyHost(n)&&n.online&&n.version===connectorRelease.version&&n.revision===connectorRelease.revision&&Date.parse(n.lastSeen)>=Date.parse(job.startedAt));
  const read=id=>{
   const job=jobs.get(id);
   if(!job)throw fail('Installation status is no longer available. Check the node connector before retrying.',404);
@@ -75,10 +75,12 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
   if(previous){
    if(!exists(job)||job.hostname!==probe.hostname)throw fail('The selected node address or Proxmox connection changed. Reopen setup.',409);
    registered={...previous.registration};
+  }else if(job.recoveryId){
+   job.hostname=probe.hostname;registered=stageRecovery(job.recoveryId,probe.hostname);job.agentId=registered.id;
   }else{
    job.hostname=probe.hostname;
    if(nodes().some(n=>n.hostname?.toLowerCase()===probe.hostname.toLowerCase()))throw fail('This host already has a connector pairing.',409);
-   registered=pair(pairing({kind,name:probe.hostname},kind==='docker'?job.node:undefined).code,probe.hostname,kind);
+   registered=pair(pairing({kind,name:probe.hostname,...(input.monitoringOnly?{monitoringOnly:true}:{})},kind==='docker'?job.node:undefined).code,probe.hostname,kind);
    job.agentId=registered.id;
   }
   Object.assign(job,{state:'installing',message:'Installing and pairing the connector on the verified node.'});
@@ -94,7 +96,7 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
    return;
   }
   if(['docker-missing','docker-start'].includes(error.reason))job.action=error.reason;
-  if(registered&&!installed)revoke(registered.id);Object.assign(job,{state:'failed',message:error?.status?error.message:'Automatic pairing failed. Check the selected node, SSH credentials and controller HTTPS access. Inspect the node before retrying.'});}finally{input.password='';input.key=undefined;if(registered)registered.token='';client?.end();running.delete(job.node)}}
+  if(registered&&!installed){if(job.recoveryId)cancelRecovery(registered.id,registered.token);else revoke(registered.id);}Object.assign(job,{state:'failed',message:error?.status?error.message:'Automatic pairing failed. Check the selected node, SSH credentials and controller HTTPS access. Inspect the node before retrying.'});}finally{input.password='';input.key=undefined;if(registered)registered.token='';client?.end();running.delete(job.node)}}
  return {async target(node){
   const target=await readTarget(node);
   const latest=[...jobs.values()].reverse().find(job=>job.node===node);
@@ -123,15 +125,18 @@ if(typeof node!=='string'||!(kind==='docker'?/^[A-Za-z0-9_.-]+:(qemu|lxc)\/\d+$/
    if(status.state==='completed')return status;
    if(status.state!=='interrupted')throw fail('Automatic pairing is already running for this node.',409);
   }
-  if(!resumed&&nodes().some(n=>n.kind===kind&&(n.hostname===input.node||n.name===input.node)))throw fail('This node already has a pairing. Recheck its existing connector or revoke it before a new installation.',409);
+  const candidates=nodes().filter(n=>n.kind===kind&&(n.hostname===input.node||n.name===input.node));
+  const recovering=kind==='proxmox'&&input.recoveryId&&candidates.length===1&&candidates[0].id===input.recoveryId&&candidates[0].hostname===input.node&&!candidates[0].online;
+  if(input.recoveryId&&!recovering&&!resumed)throw fail('Select exactly one offline connector for recovery.',409);
+  if(!resumed&&!recovering&&candidates.length)throw fail('This node already has a pairing. Recheck its existing connector or revoke it before a new installation.',409);
   if(!resumed&&assertAvailable){
    await assertAvailable(input.node,target.host);
    if(running.has(input.node))throw fail('Automatic pairing is already running for this node.',409);
   }
   const key=useKey?parseSSHPrivateKey(input):undefined;
   if(!resumed&&jobs.size>=100){const old=[...jobs].find(([,j])=>!running.has(j.node)&&!(recovery.has(j)&&exists(j)));if(old)jobs.delete(old[0]);else throw fail('Too many node installations are running.',429)}
-  const job=resumed||{id:crypto.randomUUID(),node:input.node,state:'connecting',message:'Connecting to the selected Proxmox node.',startedAt:new Date(now()).toISOString()};job.state='connecting';jobs.set(job.id,job);
-  const credentials={installDocker:input.installDocker===true,installMonitoringTools:input.installMonitoringTools===true,node:input.node,host:input.host,port:Number(input.port),username:input.username,password:needsPassword?input.password:'',key,fingerprint:input.fingerprint,connectionId:input.connectionId};const pending=Promise.resolve().then(()=>perform(job,credentials)).catch(()=>{Object.assign(job,{state:'failed',message:'Installation tracking failed. Inspect the node connector before retrying.'})});running.set(job.node,pending);return {...job};
+  const job=resumed||{id:crypto.randomUUID(),node:input.node,state:'connecting',message:'Connecting to the selected Proxmox node.',startedAt:new Date(now()).toISOString()};if(recovering&&!resumed)job.recoveryId=input.recoveryId;job.state='connecting';jobs.set(job.id,job);
+  const credentials={monitoringOnly:kind==='proxmox'&&input.monitoringOnly===true,installDocker:input.installDocker===true,installMonitoringTools:input.installMonitoringTools===true,node:input.node,host:input.host,port:Number(input.port),username:input.username,password:needsPassword?input.password:'',key,fingerprint:input.fingerprint,connectionId:input.connectionId};const pending=Promise.resolve().then(()=>perform(job,credentials)).catch(()=>{Object.assign(job,{state:'failed',message:'Installation tracking failed. Inspect the node connector before retrying.'})});running.set(job.node,pending);return {...job};
  },wait:node=>running.get(node)};
 }
 export const automaticNodePairing=createAutomaticNodePairing();
