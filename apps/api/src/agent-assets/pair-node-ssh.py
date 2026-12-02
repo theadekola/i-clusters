@@ -47,7 +47,7 @@ def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.ge
     protected=[root/'etc/homecloud-node-agent.json',root/'etc/systemd/system/homecloud-node-agent.service']
     if not payload.get('resume'): protected.extend([config,agent,unit])
     if any(p.exists() or p.is_symlink() for p in protected): raise RuntimeError('already-installed')
-    if payload['mode']=='probe': return {'ready':True,'hostname':actual}
+    if payload['mode']=='probe': return {'ready':True,'hostname':actual,'smartctl':bool(which('smartctl'))}
     source=zlib.decompress(base64.b64decode(payload['source'],validate=True))
     if hashlib.sha256(source).hexdigest()!=payload['revision']: raise RuntimeError('source-mismatch')
     compile(ast.parse(source),str(agent),'exec')
@@ -74,6 +74,11 @@ WantedBy=multi-user.target
                 for path,content,_ in files:
                     if path.is_symlink() or (path.exists() and (not path.is_file() or path.read_bytes()!=content)):
                         raise RuntimeError('already-installed')
+            if not docker and payload.get('installMonitoringTools') is True and not which('smartctl'):
+                if not which('apt-get'): raise RuntimeError('monitoring-tools-unavailable')
+                for command in [['apt-get','update'],['apt-get','install','--no-remove','-y','smartmontools']]:
+                    if run(command,capture_output=True,timeout=180,env={**os.environ,'DEBIAN_FRONTEND':'noninteractive'}).returncode: raise RuntimeError('monitoring-tools-unavailable')
+                if not which('smartctl'): raise RuntimeError('monitoring-tools-unavailable')
             if docker_commands:
                 for command in docker_commands:
                     if run(command,capture_output=True,timeout=180,env={**os.environ,'DEBIAN_FRONTEND':'noninteractive'}).returncode:
@@ -111,5 +116,5 @@ if __name__=='__main__':
         reason=str(error)
         if isinstance(error,ssl.SSLError) or isinstance(getattr(error,'reason',None),ssl.SSLError): reason='controller-tls'
         elif isinstance(error,(urllib.error.URLError,TimeoutError,ConnectionError)): reason='controller-network'
-        allowed=['controller-tls','controller-network','docker-start','systemd-required','docker-unsupported','invalid-payload','wrong-guest','docker-missing','docker-unavailable','root-required','wrong-node','not-proxmox','invalid-url','already-installed','source-mismatch','missing-pairing','service-failed','controller-unreachable']
+        allowed=['controller-tls','controller-network','docker-start','systemd-required','docker-unsupported','invalid-payload','wrong-guest','docker-missing','docker-unavailable','root-required','wrong-node','not-proxmox','invalid-url','already-installed','source-mismatch','monitoring-tools-unavailable','missing-pairing','service-failed','controller-unreachable']
         print(json.dumps({'error':reason if reason in allowed else 'bootstrap-failed'}));sys.exit(1)
