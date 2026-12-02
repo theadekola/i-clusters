@@ -200,7 +200,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/node-agents/automatic-pairing/target',authorize('owner'),async(req,res)=>{
   res.set('Cache-Control','no-store');
   const target=await nodePairing.target(req.query.node);
-  res.json(req.query.temperature==='1'?{...target,hasSavedAccess:!!savedNodeAccess(req,target)}:target);
+  res.json(req.query.temperature==='1'?{...target,...(req.query.recovery==='1'&&target.job?.state==='completed'?{job:null}:{}),hasSavedAccess:!!savedNodeAccess(req,target)}:target);
  });
  app.get('/api/node-agents/automatic-pairing/:job',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json({job:nodePairing.status(req.params.job)});});
  app.post('/api/node-agents/automatic-pairing',authorize('owner'),loginLimiter,async(req,res)=>{
@@ -214,7 +214,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
     const saved=savedNodeAccess(req,target);
     if(!saved)throw httpError('Saved SSH access is unavailable for this node. Enter fresh credentials.',409);
     input={node:target.node,host:target.host,port:saved.port,username:saved.username,password:saved.password,
-     fingerprint:saved.fingerprint,connectionId:target.connectionId,confirm:true,verified:true,installMonitoringTools:input.installMonitoringTools===true};
+     fingerprint:saved.fingerprint,connectionId:target.connectionId,confirm:true,verified:true,installMonitoringTools:input.installMonitoringTools===true,monitoringOnly:input.monitoringOnly===true,recoveryId:input.recoveryId};
    }
    const job=await nodePairing.start(input);
    input.password='';
