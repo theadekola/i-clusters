@@ -1,5 +1,5 @@
-import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync} from 'node:fs';
+import {DatabaseSync,backup} from 'node:sqlite';
+import {mkdirSync,mkdtempSync,chmodSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -24,6 +24,14 @@ function database(){
   return connection;
 }
 
+export async function backupMeasurements(){
+ const directory=process.env.DATA_DIR||fileURLToPath(new URL('../runtime',import.meta.url));
+ const parent=path.join(directory,'recovery-backups');mkdirSync(parent,{recursive:true,mode:0o700});chmodSync(parent,0o700);
+ const folder=mkdtempSync(path.join(parent,'measurements-'));chmodSync(folder,0o700);
+ const target=path.join(folder,'measurements.sqlite');
+ await backup(database(),target);chmodSync(target,0o600);
+ return path.basename(folder);
+}
 export function recordMeasurements(agent,rows,time=Date.now()){
   if(!rows.length)return;
   const db=database();
