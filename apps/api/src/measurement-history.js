@@ -63,7 +63,7 @@ export function physicalReportNodes(inventory,agents){
   return inventory.map(({name})=>{
     const exact=nodes.filter(agent=>agent.hostname===name);
     const matches=exact.length?exact:nodes.filter(agent=>agent.hostname.split('.')[0]===name);
-    return matches.length===1?{...matches[0],name}:{id:'node:'+name,name,paired:false};
+    return matches.length===1?{...matches[0],name}:{id:'node:'+name,name,paired:false,...(matches.length>1?{pairingConflict:true}:{})};
   });
 }
 
