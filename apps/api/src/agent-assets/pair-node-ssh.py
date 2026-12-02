@@ -47,7 +47,7 @@ def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.ge
     protected=[root/'etc/homecloud-node-agent.json',root/'etc/systemd/system/homecloud-node-agent.service']
     if not payload.get('resume'): protected.extend([config,agent,unit])
     if any(p.exists() or p.is_symlink() for p in protected): raise RuntimeError('already-installed')
-    if payload['mode']=='probe': return {'ready':True,'hostname':actual,'smartctl':bool(which('smartctl'))}
+    if payload['mode']=='probe': return {'ready':True,'hostname':actual}
     source=zlib.decompress(base64.b64decode(payload['source'],validate=True))
     if hashlib.sha256(source).hexdigest()!=payload['revision']: raise RuntimeError('source-mismatch')
     compile(ast.parse(source),str(agent),'exec')
@@ -69,7 +69,7 @@ WantedBy=multi-user.target
         os.chmod(lock,0o600);fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
         created=[]
         try:
-            files=[(agent,source,0o600),(config,json.dumps({k:payload[k] for k in ['url','id','token','kind','ca'] if k in payload}).encode(),0o600),(unit,text.encode(),0o644)]
+            files=[(agent,source,0o600),(config,json.dumps({k:payload[k] for k in ['url','id','token','kind','ca','monitoringOnly'] if k in payload}).encode(),0o600),(unit,text.encode(),0o644)]
             if payload.get('resume'):
                 for path,content,_ in files:
                     if path.is_symlink() or (path.exists() and (not path.is_file() or path.read_bytes()!=content)):
