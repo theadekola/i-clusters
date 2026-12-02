@@ -543,7 +543,7 @@ def poll_once(config,reads,writes,completed,ready):
  if response.get('connectorUpdate') and idle and not response['jobs']:
   try:install_connector_update(config,response['connectorUpdate'],nonce)
   except Exception:AUTO_UPDATE_ERROR=True
- for job in response['jobs']:
+ for job in ([] if config.get('monitoringOnly') is True else response['jobs']):
   try:(reads if read_job(job) else writes).put_nowait(job)
   except queue.Full:completed.put({'id':job['id'],'error':'Connector is busy; retry after pending operations finish'});ready.set()
  # At most 100 polls/minute, within the server's authenticated agent budget.
@@ -570,7 +570,10 @@ def main():
   pending=json.loads((AUTO_UPDATE_STATE/'pending.json').read_text())
   if pending.get('revision')==REVISION and not pending.get('rolledBack') and 0<=time.time()-pending.get('createdAt',0)<120 and pending.get('configHash')==hashlib.sha256(pathlib.Path(args.config).read_bytes()).hexdigest():HOSTS=pending.get('hosts',[])[:500]
  except Exception:pass
- threading.Thread(target=scan,daemon=True).start();threading.Thread(target=network_scan,daemon=True).start();threading.Thread(target=operations_scan,daemon=True).start()
+ if config.get('monitoringOnly') is True:HOSTS=[]
+ else:
+  threading.Thread(target=scan,daemon=True).start();threading.Thread(target=network_scan,daemon=True).start()
+ threading.Thread(target=operations_scan,daemon=True).start()
  reads,writes,completed,ready=start_workers()
  while True:
   try:poll_once(config,reads,writes,completed,ready)
