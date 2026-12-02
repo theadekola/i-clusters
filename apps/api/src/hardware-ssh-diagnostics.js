@@ -8,10 +8,10 @@ export function classifySSHIdentity(observed,pins){
 // Stop key exchange before authentication. Never enroll a fingerprint or send credentials.
 export function probeSSHIdentity(host,port,{clientFactory=()=>new Client(),timeout=8000}={}){
  return new Promise(resolve=>{
-  const client=clientFactory();let settled=false,timer;
+  const client=clientFactory();let settled=false,timer,observed=null;
   const finish=fingerprint=>{if(settled)return;settled=true;clearTimeout(timer);client.end();resolve(fingerprint);};
-  client.on('error',()=>finish(null));client.once('close',()=>finish(null));
+  client.on('error',()=>finish(observed));client.once('close',()=>finish(observed));
   timer=setTimeout(()=>finish(null),timeout);
-  try{client.connect({host,port,username:'iclusters-host-probe',readyTimeout:timeout,hostVerifier:key=>{const fingerprint=sshKeyFingerprint(key);queueMicrotask(()=>finish(fingerprint));return false;}});}catch{finish(null);}
+  try{client.connect({host,port,username:'iclusters-host-probe',readyTimeout:timeout,hostVerifier:key=>{observed=sshKeyFingerprint(key);queueMicrotask(()=>finish(observed));return false;}});}catch{finish(null);}
  });
 }
