@@ -80,6 +80,7 @@ export function permits(selection, method, url, body = {}, sub) {
     const rule = reads.find(([pattern]) => pattern.test(path));
     return !!rule && has(rule[1] + '.view');
   }
+  if(method==='POST'&&path==='/monitoring/temperatures/ssh-trust')return has('cluster.manage')&&has('settings.edit');
   if(method==='PUT'&&path==='/monitoring/temperatures')return has('settings.edit');
   if (method === 'PUT' && path === '/product/preferences') return true;
   if (method === 'POST' && ['/product/visit','/product/feedback'].includes(path)) return true;
