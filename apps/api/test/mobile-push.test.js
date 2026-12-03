@@ -7,7 +7,7 @@ const token='ExpoPushToken[testtoken0123456789]';
 const user={sub:'user-1',sid:'session-1'};
 function fixture(){
  let now=Date.parse('2026-12-01T12:00:00Z'),active=true,account={id:user.sub,status:'active',role:'viewer',token_version:0},state={},requests=[];
- const service=createMobilePush({persistence:{get:()=>state,mutate:fn=>fn(state)},db:{query:async(_sql,params)=>({rows:active&&params[0]===user.sub&&params[1]===user.sid?[account]:[]})},env:{},scope:()=> 'default',now:()=>now,fetcher:async(url,init)=>{requests.push({url,body:JSON.parse(init.body)});return {ok:true,json:async()=>({data:{status:'ok',id:'ticket'}})}}});
+ const service=createMobilePush({persistence:{get:()=>state,mutate:fn=>fn(state)},db:{query:async(_sql,params)=>({rows:active&&params[0]===user.sub&&params[1]===user.sid?[account]:[]})},env:{},scope:()=> 'default',now:()=>now,fetcher:async(url,init)=>{requests.push({url,body:JSON.parse(init.body)});return {ok:true,json:async()=>({data:url.endsWith('getReceipts')?{ticket:{status:'ok'}}:{status:'ok',id:'ticket'}})}}});
  return {service,state,requests,advance:n=>now+=n,expire:()=>active=false,alert:(id,severity='critical')=>({id,severity,status:'active',title:'private host title',details:'private details',triggered:new Date(now).toISOString(),lastSeen:new Date(now).toISOString()})};
 }
 test('push registration is session bound, explicit, deduplicated, and payloads omit infrastructure details',async()=>{
@@ -28,4 +28,19 @@ test('scoped users cannot register for another cluster or bypass narrowed alert 
  assert.equal(mobileAlertAccess({id:'a',role:'viewer',status:'active',cluster_roles:{lab:'viewer'}},'default'),false);
  assert.equal(mobileAlertAccess({id:'a',role:'viewer',status:'active',permission_keys:[]},'default'),false);
  assert.equal(mobileAlertAccess({id:'a',role:'viewer',status:'active'},'default'),true);
+});
+
+test('device inventory omits routing and receipt identifiers and enforces ownership',async()=>{
+ const f=fixture();await f.service.configure(user,{token,action:'enable'});
+ const rows=f.service.list(user);assert.equal(rows.length,1);assert.ok(!JSON.stringify(rows).includes(token));
+ assert.deepEqual(f.service.list({sub:'another',role:'viewer'}),[]);
+ assert.throws(()=>f.service.revoke({sub:'another',role:'viewer'},rows[0].id),{status:404});
+ await f.service.configure(user,{token,action:'test'});f.advance(901000);await f.service.deliver([]);
+ const device=f.service.list(user)[0];assert.equal(device.deliveryStatus,'success');assert.equal(device.history[0].status,'success');assert.ok(!JSON.stringify(device).includes('ticket'));
+ assert.equal(f.service.revoke({sub:'admin',role:'owner'},device.id).enabled,false);assert.equal(f.service.list(user).length,0);
+});
+test('critical-only subscriptions do not send warning alerts',async()=>{
+ const f=fixture();await f.service.configure(user,{token,action:'enable',severity:'critical'});
+ await f.service.deliver([f.alert('warning','warning')]);assert.equal(f.requests.length,0);
+ await f.service.deliver([f.alert('critical')]);assert.equal(f.requests.length,1);
 });
