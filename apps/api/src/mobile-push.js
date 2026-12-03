@@ -3,6 +3,7 @@ import {get,mutate} from './store.js';
 import {notificationPreferences} from './notifications.js';
 import {quietNow} from './notification-schedule.js';
 import {roles} from './security.js';
+import {permits} from './permission-policy.js';
 const tokenPattern=/^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
 const levels={info:0,warning:1,critical:2};
 const fail=(code,status=400)=>Object.assign(Error(code),{status});
@@ -11,7 +12,7 @@ export function mobileAlertAccess(account,scope=profile()){
  if(!account||account.status!=='active'||!roles[account.role])return false;
  if(account.role==='owner')return true;
  if(account.cluster_roles!=null){const assigned=account.cluster_roles[scope];if(!roles[assigned]||roles[assigned]>roles[account.role])return false;}
- return account.permission_keys==null||account.permission_keys.includes('alerts.view');
+ return permits(account.permission_keys,'GET','/alerts',{},account.id);
 }
 export function createMobilePush({persistence={get,mutate},db=pool,fetcher=fetch,now=()=>Date.now(),scope=profile,env=process.env}={}){
  let pending=null;
