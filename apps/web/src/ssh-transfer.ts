@@ -54,3 +54,22 @@ export async function uploadSFTPFiles(files:File[],directory:string,replace:bool
   }catch(error){throw Object.assign(new Error(error instanceof Error?error.message:'Upload failed'),{remainingFiles:files.slice(i)});}
  }
 }
+
+type NativeFileWindow=Window&{__iclustersNativeFileShare?:number;ReactNativeWebView?:{postMessage:(value:string)=>void}};
+export async function saveSFTPDownload(blob:Blob,name:string){
+ const host=window as NativeFileWindow;
+ if(host.__iclustersNativeFileShare===1&&host.ReactNativeWebView){
+  if(blob.size>2*1024*1024)throw Error('Mobile file sharing is limited to 2 MiB. Open the dashboard in a trusted browser for larger files.');
+  const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(Error('Download failed'));reader.readAsDataURL(blob)});
+  const id=crypto.randomUUID();
+  await new Promise<void>((resolve,reject)=>{
+   const finish=()=>{window.clearTimeout(timer);window.removeEventListener('iclusters-mobile-file-result',result)};
+   const result=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.id!==id)return;finish();detail.ok===true?resolve():reject(Error('File sharing was not confirmed.'))};
+   const timer=window.setTimeout(()=>{finish();reject(Error('File sharing was not confirmed.'))},120000);
+   window.addEventListener('iclusters-mobile-file-result',result);
+   try{host.ReactNativeWebView!.postMessage(JSON.stringify({type:'iclusters.mobile.file',version:1,id,name,size:blob.size,data}))}catch(error){finish();reject(error)}
+  });
+  return;
+ }
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
