@@ -1,3 +1,4 @@
+import MobileBridge,{hasMobileBridge} from './MobileBridge';
 import SidebarAccount from './SidebarAccount';
 import {PageRefreshContext,usePageRefreshController} from './PageRefresh';
 import RefreshButton from './RefreshButton';
@@ -82,6 +83,7 @@ export default function Layout() {
   const showLabels=mobile||!collapsed;
   const signOut=async()=>{try{await api('/account/logout',{method:'POST',body:'{}'});clearTokens();window.location.assign('/')}catch(e:any){window.alert(e.message||'Sign-out could not be confirmed. Retry when connected.')}};
   return <div className="app-shell">
+    {hasMobileBridge()&&<MobileBridge/>}
     {mobile&&menuOpen&&<button className="nav-backdrop" aria-label="Close navigation" onClick={closeMenu}/>}
     <aside id="primary-navigation" ref={menuRef} className={`sidebar${!mobile&&collapsed?' collapsed':''}${mobile&&menuOpen?' mobile-open':''}`} inert={mobile&&!menuOpen} role={mobile&&menuOpen?'dialog':undefined} aria-modal={mobile&&menuOpen?true:undefined} aria-label="Main navigation">
       <div className="brand"><div className="brand-icon"><img className="iclusters-product-logo" src={productLogo} alt=""/></div>{showLabels && <b title={configuration?.settings?.siteName}>{configuration?.settings?.siteName||'i-Clusters'}</b>}{mobile&&<button className="icon-btn nav-close" aria-label="Close navigation" onClick={closeMenu}><X size={20}/></button>}</div>
