@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect,useRef} from 'react';
 import {useApi} from '../hooks';
 import {api} from '../api';
 import {getAccessToken} from '../session';
@@ -20,12 +20,13 @@ export default function MobileBridge(){
  const session=useApi<any>('/auth/me',null);
  const role=session.data?.user?.role;
  const signedIn=!!role&&role!=='none'&&!session.error;
+ const unavailable=useRef(false);
  const dashboard=useApi<any>(signedIn?'/dashboard':null,null,30000);
  const backups=useApi<any>(signedIn?'/backups':null,null,60000);
  const temperature=useApi<any>(signedIn?'/monitoring/temperatures?period=day':null,null,60000);
  const alerts=useApi<any>(signedIn?'/header-notifications':null,null,30000);
  const publish=()=>{
-  if(!signedIn||!getAccessToken()){clear();return}
+  if(!signedIn||!getAccessToken()||unavailable.current||document.visibilityState==='hidden'){clear();return}
   const fresh=summaryValue('current',dashboard)==='current'&&!dashboard.data?.refreshing;
   const d=fresh?dashboard.data:null;
   const o=d?overviewData(d,backups.error?null:backups.data,'',''):null;
@@ -38,18 +39,24 @@ export default function MobileBridge(){
    return values.length?Math.max(...values):null;
   };
   const a=loadAppearance(),root=document.documentElement,styles=getComputedStyle(root);
+  const finite=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?v:null;
+  const sensors=host?.online&&!host.registeredOnly&&host.paired!==false&&t?.enabled?(t.sensors||[]).filter((s:any)=>['system','drive'].includes(s.kind)).slice(0,32).map((s:any)=>({id:String(s.id).slice(0,128),label:String(s.label).slice(0,128),kind:s.kind,lastSeen:s.lastSeen,latest:Math.abs(Date.now()-s.lastSeen)<=180000?finite(s.latest):null,minimum:finite(s.minimum),maximum:finite(s.maximum)})):[];
+  const series=(t?.series||[]).filter((s:any)=>sensors.some((v:any)=>v.id===s.id)).slice(0,2).map((s:any)=>({id:String(s.id),points:(s.points||[]).slice(-48).map((p:any)=>({time:p.time,value:finite(p.value)}))}));
+  const history=(d?.metrics||[]).slice(-48).map((r:any)=>({time:Date.parse(r.time),cpu:finite(r.cpu),memory:finite(r.memory)})).filter((r:any)=>Number.isFinite(r.time));
   const palette=Object.fromEntries(['--theme-surface','--theme-text','--theme-muted','--theme-input','--theme-icon'].map(key=>[key,styles.getPropertyValue(key).trim()]));
   send({type:'iclusters.mobile.snapshot',version:1,at:Date.now(),clusterBase,clusterId,
    theme:{mode:root.dataset.theme==='light'?'light':'dark',preset:a.preset,accent:hex(a.accent),radius:a.borderRadius,density:a.density,motion:a.animations&&!a.reduceMotion&&a.smoothTransitions,palette},
    routes:routes.filter(path=>canAccessPage(path,role)),
    pushProtocol:1,
+   history,sensors,series,locale:document.documentElement.lang,
+   sampleAt:d?.sampledAt||null,
    values:{nodes:o?.inventoryKnown?o.nodes.length:null,online:o?.inventoryKnown?o.nodes.filter((n:any)=>n.status==='online').length:null,
     vms:o?.inventoryKnown?o.guests.filter((g:any)=>g.type==='qemu').length:null,lxc:o?.inventoryKnown?o.guests.filter((g:any)=>g.type==='lxc').length:null,
     docker:o?.dockerKnown?number(o.dockerCount):null,alerts:alerts.error||!alerts.data?null:number(alerts.data.attentionCount),
     backups:bFresh&&o?.backupKnown?number(o.backupCount):null,cpu:number(o?.cpu),memory:number(o?.memory),disk:number(o?.disk),system:hottest('system'),drive:hottest('drive')},
    temperatureHost:host?.name||null});
  };
- useEffect(()=>{publish();const expired=()=>clear();const unavailable=()=>clear();const theme=()=>publish();window.addEventListener('iclusters-session-expired',expired);window.addEventListener('iclusters-session-unavailable',unavailable);window.addEventListener('iclusters-appearance',theme);const timer=window.setInterval(publish,15000);return()=>{window.clearInterval(timer);window.removeEventListener('iclusters-session-expired',expired);window.removeEventListener('iclusters-session-unavailable',unavailable);window.removeEventListener('iclusters-appearance',theme)}});
+ useEffect(()=>{publish();const expired=()=>{unavailable.current=true;clear()};const interrupted=()=>{unavailable.current=true;clear()};const theme=()=>publish();const visible=()=>{if(document.visibilityState==='hidden')clear();else publish()};window.addEventListener('iclusters-session-expired',expired);window.addEventListener('iclusters-session-unavailable',interrupted);document.addEventListener('visibilitychange',visible);window.addEventListener('iclusters-appearance',theme);const timer=window.setInterval(publish,15000);return()=>{window.clearInterval(timer);window.removeEventListener('iclusters-session-expired',expired);window.removeEventListener('iclusters-session-unavailable',interrupted);document.removeEventListener('visibilitychange',visible);window.removeEventListener('iclusters-appearance',theme)}});
  useEffect(()=>{
   if(!signedIn)return;
   let live=true;
