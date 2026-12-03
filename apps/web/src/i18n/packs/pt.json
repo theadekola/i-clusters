@@ -360,6 +360,7 @@
   "An administrator can restore archives and roll back snapshots.": "Um administrador pode restaurar ficheiros e redirecionar instantâneos.",
   "An application action completed.": "Uma acção de candidatura concluída.",
   "An automatically assigned port could not be preserved.": "Um porto automaticamente atribuído não pôde ser preservado.",
+  "An identical action is already in progress. Check its status before retrying.": "Já está em curso uma ação idêntica. Verifique o estado antes de tentar novamente.",
   "An update check is already open for this shell.": "Já existe uma verificação aberta neste terminal.",
   "An update is already running for this container.": "Uma atualização já está em execução para este contentor.",
   "An update is already running or interrupted for this container. Recover the earlier attempt first.": "Uma atualização já está em execução ou interrompida para este container. Recuperar a tentativa anterior primeiro.",
