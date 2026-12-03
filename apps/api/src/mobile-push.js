@@ -2,7 +2,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {pool} from './db.js';
 import {get,mutate} from './store.js';
 import {notificationPreferences} from './notifications.js';
-import {quietNow} from './notification-schedule.js';
+import {digestDue,quietNow} from './notification-schedule.js';
 import {permits} from './permission-policy.js';
 const tokenPattern=/^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
 const levels={info:0,warning:1,critical:2};
@@ -99,18 +99,23 @@ export function createMobilePush({persistence={get,mutate},db=pool,fetcher=fetch
    if(now()-lastPrune>=3600000){lastPrune=now();await prune();}
    await receipts();
    const pref=notificationPreferences(persistence.get());
-   if(!pref.enabled||quietNow(pref,now())||pref.deliveryMode!=='immediate')return;
-   const candidates=(alerts||[]).filter(a=>a.status==='active'&&!a.resolution&&['warning','critical'].includes(a.severity)&&levels[a.severity]>=levels[pref.minimumSeverity]&&Number.isFinite(Date.parse(a.triggered))&&Date.parse(a.triggered)<=now()&&Number.isFinite(Date.parse(a.lastSeen))&&Math.abs(now()-Date.parse(a.lastSeen))<=180000);
+   if(!pref.enabled||quietNow(pref,now()))return;
+   const candidates=(alerts||[]).filter(a=>{
+    if(a.resolution||!['warning','critical'].includes(a.severity)||levels[a.severity]<levels[pref.minimumSeverity])return false;
+    if(a.status==='resolved')return pref.notifyResolved&&Number.isFinite(Date.parse(a.resolvedAt))&&Date.parse(a.resolvedAt)<=now()&&now()-Date.parse(a.resolvedAt)<=86400000;
+    return a.status==='active'&&Number.isFinite(Date.parse(a.triggered))&&Date.parse(a.triggered)<=now()&&Number.isFinite(Date.parse(a.lastSeen))&&Math.abs(now()-Date.parse(a.lastSeen))<=180000;
+   });
    if(!candidates.length)return;
    for(const row of rows().slice(0,100)){
     if(row.nextAttempt>now())continue;
-    const eligible=candidates.filter(a=>Date.parse(a.triggered)>=row.since&&!row.sent.includes(a.id)&&(row.severity!=='critical'||a.severity==='critical')).slice(0,20);
+    const eligible=candidates.map(a=>({alert:a,event:a.status==='resolved'?'resolved':'active',key:a.status==='resolved'?a.id+':resolved':a.id,date:a.status==='resolved'?a.resolvedAt:a.triggered})).filter(x=>Date.parse(x.date)>=row.since&&!row.sent.includes(x.key)&&(row.severity!=='critical'||x.alert.severity==='critical')&&(x.event!=='resolved'||row.sent.includes(x.alert.id))&&digestDue({createdAt:x.date},pref,now())).slice(0,20);
     if(!eligible.length)continue;
     let current;try{current=await account(row.user,row.sid)}catch{continue}
     if(!mobileAlertAccess(current,scope())||(current.token_version||0)!==row.version){persistence.mutate(s=>{s.mobilePushDevices=(s.mobilePushDevices||[]).filter(r=>r.token!==row.token||r.sid!==row.sid)});continue;}
     if(!rows().some(r=>r.token===row.token&&r.sid===row.sid))continue;
-    let accepted;try{accepted=await send(row.token,'Alert notification')}catch{persistence.mutate(s=>{const r=s.mobilePushDevices.find(r=>r.token===row.token&&r.sid===row.sid);if(r)r.nextAttempt=now()+300000});continue;}
-    persistence.mutate(s=>{const r=s.mobilePushDevices.find(r=>r.token===row.token&&r.sid===row.sid);if(!r)return;if(!accepted){s.mobilePushDevices=s.mobilePushDevices.filter(x=>x!==r);return}record(r,accepted,'active');r.sent=[...new Set([...r.sent,...eligible.map(a=>a.id)])].slice(-1000);r.nextAttempt=now()+60000;});
+    const event=pref.deliveryMode==='digest'?'digest':eligible.every(x=>x.event==='resolved')?'resolved':'active';
+    let accepted;try{accepted=await send(row.token,event==='digest'?'Notification digest':event==='resolved'?'Alert recovery':'Alert notification')}catch{persistence.mutate(s=>{const r=s.mobilePushDevices.find(r=>r.token===row.token&&r.sid===row.sid);if(r)r.nextAttempt=now()+300000});continue;}
+    persistence.mutate(s=>{const r=s.mobilePushDevices.find(r=>r.token===row.token&&r.sid===row.sid);if(!r)return;if(!accepted){s.mobilePushDevices=s.mobilePushDevices.filter(x=>x!==r);return}record(r,accepted,event);r.sent=[...new Set([...r.sent,...eligible.map(a=>a.key)])].slice(-1000);r.nextAttempt=now()+60000;});
    }
   })().finally(()=>{pending=null});return pending;
  }
