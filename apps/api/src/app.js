@@ -144,6 +144,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    res.status(201).json({user});
   }finally{if(req.body){req.body.password='';delete req.body.setupToken;}}
  });
+ app.get('/api/mobile/discovery',(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)return res.sendStatus(403);res.json({product:'i-clusters',mobileProtocol:1,version:buildInfo.version});});
  app.get('/api/health',async(req,res,next)=>{try{await db.query('SELECT 1');res.json({ok:true,version:buildInfo.version,time:new Date().toISOString()});}catch(e){res.status(503).json({ok:false,error:'Database is unavailable'});}});
  const finishSignIn=async(req,res,user,remember)=>{
    const device=String(req.get('User-Agent')||'').slice(0,200);
@@ -180,6 +181,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    return guestConsole.start(req,res,audit,kind);
   });
  }
+ app.post('/api/mobile/push',authorize('viewer'),loginLimiter,async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)return res.sendStatus(403);res.json(await mobilePushService.configure(req.user,req.body));});
  accountPermissionRoutes(app,db,authorize,onSessionRevoked);
  app.use('/api/product',productRouter(db));
  app.use('/api/account',accountSecurityRouter({db,audit,limiter:loginLimiter,onSessionRevoked}));
