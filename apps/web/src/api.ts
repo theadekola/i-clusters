@@ -86,7 +86,14 @@ export async function api<T = any>(path: string, options: RequestInit & {cluster
   }catch(error){throw updateAwareError(error)}
 }
 
+const activeApprovals=new Set<string>();
 export async function confirmedApi<T=any>(path:string, options:RequestInit={},review?:{title?:string;description?:string}):Promise<T>{
+ const key=JSON.stringify([sessionIdentity(getAccessToken()),clusterId,localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||'',path,(options.method||'POST').toUpperCase(),typeof options.body==='string'?options.body:'']);
+ if(activeApprovals.has(key))throw Object.assign(new Error('An identical action is already in progress. Check its status before retrying.'),{status:409});
+ activeApprovals.add(key);
+ try{return await executeConfirmed<T>(path,options,review)}finally{activeApprovals.delete(key)}
+}
+async function executeConfirmed<T=any>(path:string, options:RequestInit={},review?:{title?:string;description?:string}):Promise<T>{
  const host=localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||'';let confirmation:string|undefined,grant='';
  const approvedSession=sessionIdentity(getAccessToken());
  const assertContext=()=>{if(sessionIdentity(getAccessToken())!==approvedSession||host!==(localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||''))throw Object.assign(new Error('Session changed. Retry the action.'),{status:409});};
