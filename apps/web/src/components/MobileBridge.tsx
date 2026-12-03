@@ -64,7 +64,7 @@ export default function MobileBridge(){
    const d=(event as CustomEvent).detail;
    if(!getAccessToken()||!d||typeof d.id!=='string'||! /^[a-zA-Z0-9-]{1,80}$/.test(d.id)||typeof d.token!=='string'||! /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/.test(d.token)||!['enable','disable','test'].includes(d.action))return;
    try{
-    const result=await api('/mobile/push',{method:'POST',body:JSON.stringify({token:d.token,action:d.action})});
+    const result=await api('/mobile/push',{method:'POST',body:JSON.stringify({token:d.token,action:d.action,severity:d.severity==='critical'?'critical':'warning'})});
     if(live)send({type:'iclusters.mobile.push.result',version:1,id:d.id,ok:true,enabled:result.enabled===true,accepted:result.accepted===true});
    }catch{
     if(live)send({type:'iclusters.mobile.push.result',version:1,id:d.id,ok:false});
