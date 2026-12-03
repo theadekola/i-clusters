@@ -1,5 +1,6 @@
 import {useEffect} from 'react';
 import {useApi} from '../hooks';
+import {api} from '../api';
 import {getAccessToken} from '../session';
 import {overviewData} from '../overview-data';
 import {summaryValue} from '../report-value';
@@ -41,6 +42,7 @@ export default function MobileBridge(){
   send({type:'iclusters.mobile.snapshot',version:1,at:Date.now(),clusterBase,clusterId,
    theme:{mode:root.dataset.theme==='light'?'light':'dark',preset:a.preset,accent:hex(a.accent),radius:a.borderRadius,density:a.density,motion:a.animations&&!a.reduceMotion&&a.smoothTransitions,palette},
    routes:routes.filter(path=>canAccessPage(path,role)),
+   pushProtocol:1,
    values:{nodes:o?.inventoryKnown?o.nodes.length:null,online:o?.inventoryKnown?o.nodes.filter((n:any)=>n.status==='online').length:null,
     vms:o?.inventoryKnown?o.guests.filter((g:any)=>g.type==='qemu').length:null,lxc:o?.inventoryKnown?o.guests.filter((g:any)=>g.type==='lxc').length:null,
     docker:o?.dockerKnown?number(o.dockerCount):null,alerts:alerts.error||!alerts.data?null:number(alerts.data.attentionCount),
@@ -48,6 +50,22 @@ export default function MobileBridge(){
    temperatureHost:host?.name||null});
  };
  useEffect(()=>{publish();const expired=()=>clear();const unavailable=()=>clear();const theme=()=>publish();window.addEventListener('iclusters-session-expired',expired);window.addEventListener('iclusters-session-unavailable',unavailable);window.addEventListener('iclusters-appearance',theme);const timer=window.setInterval(publish,15000);return()=>{window.clearInterval(timer);window.removeEventListener('iclusters-session-expired',expired);window.removeEventListener('iclusters-session-unavailable',unavailable);window.removeEventListener('iclusters-appearance',theme)}});
+ useEffect(()=>{
+  if(!signedIn)return;
+  let live=true;
+  const request=async(event:Event)=>{
+   const d=(event as CustomEvent).detail;
+   if(!getAccessToken()||!d||typeof d.id!=='string'||! /^[a-zA-Z0-9-]{1,80}$/.test(d.id)||typeof d.token!=='string'||! /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/.test(d.token)||!['enable','disable','test'].includes(d.action))return;
+   try{
+    const result=await api('/mobile/push',{method:'POST',body:JSON.stringify({token:d.token,action:d.action})});
+    if(live)send({type:'iclusters.mobile.push.result',version:1,id:d.id,ok:true,enabled:result.enabled===true,accepted:result.accepted===true});
+   }catch{
+    if(live)send({type:'iclusters.mobile.push.result',version:1,id:d.id,ok:false});
+   }
+  };
+  window.addEventListener('iclusters-mobile-push',request);
+  return()=>{live=false;window.removeEventListener('iclusters-mobile-push',request)};
+ },[signedIn,role]);
  useEffect(()=>()=>clear(),[]);
  return null;
 }
