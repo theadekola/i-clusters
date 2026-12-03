@@ -360,6 +360,7 @@
   "An administrator can restore archives and roll back snapshots.": "An administrator can restore archives and roll back snapshots.",
   "An application action completed.": "An application action completed.",
   "An automatically assigned port could not be preserved.": "An automatically assigned port could not be preserved.",
+  "An identical action is already in progress. Check its status before retrying.": "An identical action is already in progress. Check its status before retrying.",
   "An update check is already open for this shell.": "An update check is already open for this shell.",
   "An update is already running for this container.": "An update is already running for this container.",
   "An update is already running or interrupted for this container. Recover the earlier attempt first.": "An update is already running or interrupted for this container. Recover the earlier attempt first.",
