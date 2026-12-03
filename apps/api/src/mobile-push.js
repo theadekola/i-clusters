@@ -15,12 +15,21 @@ export function mobileAlertAccess(account,scope=profile()){
  return permits(account.permission_keys,'GET','/alerts',{},account.id);
 }
 export function createMobilePush({persistence={get,mutate},db=pool,fetcher=fetch,now=()=>Date.now(),scope=profile,env=process.env}={}){
- let pending=null;
+ let pending=null,lastPrune=0;
  const rows=()=>persistence.get().mobilePushDevices||[];
  async function account(user,sid){
   if(!sid||!user)return null;
   const result=await db.query('SELECT u.id,u.role,u.status,u.token_version,u.cluster_roles,u.permission_keys FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=$1 AND s.id=$2 AND s.revoked_at IS NULL AND s.expires_at>NOW()',[user,sid]);
   return result.rows[0]||null;
+ }
+ async function prune(){
+  const known=rows();if(!known.length)return;
+  const valid=new Set();
+  for(const row of known){
+   let current;try{current=await account(row.user,row.sid)}catch{return}
+   if(mobileAlertAccess(current,scope())&&(current.token_version||0)===row.version)valid.add(row.token+'|'+row.sid);
+  }
+  if(valid.size!==known.length){const examined=new Set(known.map(row=>row.token+'|'+row.sid));persistence.mutate(s=>{s.mobilePushDevices=(s.mobilePushDevices||[]).filter(row=>!examined.has(row.token+'|'+row.sid)||valid.has(row.token+'|'+row.sid))});}
  }
  async function send(token,body){
   const headers={'Content-Type':'application/json',Accept:'application/json'};
@@ -51,6 +60,7 @@ export function createMobilePush({persistence={get,mutate},db=pool,fetcher=fetch
    return {enabled:true,accepted:true};
   }
   if(registered&&registered.version===(current.token_version||0))return {enabled:true};
+  await prune();
   if(rows().filter(row=>row.token!==token).length>=100||rows().filter(row=>row.token!==token&&row.user===user.sub).length>=10)throw fail('mobile_push_limit',409);
   persistence.mutate(s=>{s.mobilePushDevices=(s.mobilePushDevices||[]).filter(row=>row.token!==token);s.mobilePushDevices.push({token,user:user.sub,sid:user.sid,version:current.token_version||0,since:now(),sent:[],nextAttempt:0});});
   return {enabled:true};
@@ -58,6 +68,7 @@ export function createMobilePush({persistence={get,mutate},db=pool,fetcher=fetch
  function deliver(alerts){
   if(pending)return pending;
   pending=(async()=>{
+   if(now()-lastPrune>=3600000){lastPrune=now();await prune();}
    const pref=notificationPreferences(persistence.get());
    if(!pref.enabled||quietNow(pref,now())||pref.deliveryMode!=='immediate')return;
    const candidates=(alerts||[]).filter(a=>a.status==='active'&&!a.resolution&&['warning','critical'].includes(a.severity)&&levels[a.severity]>=levels[pref.minimumSeverity]&&Number.isFinite(Date.parse(a.triggered))&&Date.parse(a.triggered)<=now()&&Number.isFinite(Date.parse(a.lastSeen))&&Math.abs(now()-Date.parse(a.lastSeen))<=180000);
