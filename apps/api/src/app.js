@@ -182,6 +182,8 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
   });
  }
  app.post('/api/mobile/push',authorize('viewer'),loginLimiter,async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)return res.sendStatus(403);res.json(await mobilePushService.configure(req.user,req.body));});
+ app.get('/api/mobile/push/devices',authorize('viewer'),(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure||!req.user.sid)return res.sendStatus(403);res.json({devices:mobilePushService.list(req.user)});});
+ app.delete('/api/mobile/push/devices/:id',authorize('viewer'),loginLimiter,async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure||!req.user.sid)return res.sendStatus(403);const result=mobilePushService.revoke(req.user,req.params.id);await audit(req,'mobile.push.revoke',req.params.id,{},'success');res.json(result);});
  accountPermissionRoutes(app,db,authorize,onSessionRevoked);
  app.use('/api/product',productRouter(db));
  app.use('/api/account',accountSecurityRouter({db,audit,limiter:loginLimiter,onSessionRevoked}));
