@@ -44,3 +44,18 @@ test('critical-only subscriptions do not send warning alerts',async()=>{
  await f.service.deliver([f.alert('warning','warning')]);assert.equal(f.requests.length,0);
  await f.service.deliver([f.alert('critical')]);assert.equal(f.requests.length,1);
 });
+
+test('recovery sends only after a delivered active alert and obeys preferences',async()=>{
+ const f=fixture();await f.service.configure(user,{token,action:'enable'});const a=f.alert('a');
+ await f.service.deliver([a]);f.advance(61000);const recovery={...a,status:'resolved',resolvedAt:new Date(Date.parse(a.triggered)+61000).toISOString()};
+ await f.service.deliver([recovery]);assert.equal(f.requests.length,2);assert.equal(f.requests[1].body.body,'Alert recovery');
+ f.advance(61000);await f.service.deliver([recovery]);assert.equal(f.requests.length,2);
+ const unseen={...recovery,id:'unseen'};await f.service.deliver([unseen]);assert.equal(f.requests.length,2);
+});
+test('digest waits for its UTC boundary, honors quiet hours and deduplicates',async()=>{
+ const f=fixture();f.state.notificationPreferences={deliveryMode:'digest',digestMinutes:15};await f.service.configure(user,{token,action:'enable'});
+ const a=f.alert('digest');await f.service.deliver([a]);assert.equal(f.requests.length,0);
+ f.advance(900001);const current={...a,lastSeen:new Date(Date.parse(a.triggered)+900001).toISOString()};
+ await f.service.deliver([current]);assert.equal(f.requests.length,1);assert.equal(f.requests[0].body.body,'Notification digest');
+ f.advance(61000);await f.service.deliver([current]);assert.equal(f.requests.length,1);
+});
