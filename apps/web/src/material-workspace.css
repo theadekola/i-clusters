@@ -1,0 +1,265 @@
+/* Material-inspired workspace surfaces. Theme, density and radius remain user controlled.
+   Keep this after shared styles; never animate polling updates or change data semantics. */
+:root[data-preset] {
+  --material-surface: var(--theme-surface);
+  --material-tint: color-mix(in srgb, var(--theme-icon) 6%, var(--theme-surface));
+  --material-divider: color-mix(in srgb, var(--theme-border) 72%, var(--theme-surface));
+  --material-track: color-mix(in srgb, var(--theme-muted) 23%, var(--theme-surface));
+  --material-elevation: 0 1px 2px rgb(0 0 0 / .14), 0 6px 20px rgb(0 0 0 / .13);
+  --material-hover: 0 2px 5px rgb(0 0 0 / .18), 0 9px 24px rgb(0 0 0 / .16);
+  --material-radius: var(--app-radius, 12px);
+  --material-gap: 16px;
+  --material-padding: 16px;
+  --material-blue: #78b5ff;
+  --material-purple: #c4a5ff;
+  --material-green: #80dca6;
+  --material-amber: #ffd083;
+  --material-red: #ff9ba9;
+  --card-shadow: var(--material-elevation);
+}
+:root[data-preset][data-theme="light"] {
+  --material-elevation: 0 1px 2px rgb(24 40 64 / .07), 0 6px 18px rgb(24 40 64 / .07);
+  --material-hover: 0 2px 5px rgb(24 40 64 / .10), 0 9px 24px rgb(24 40 64 / .12);
+  --material-blue: #1558b5;
+  --material-purple: #6941b7;
+  --material-green: #17653c;
+  --material-amber: #815800;
+  --material-red: #a51d36;
+}
+:root[data-density="compact"] { --material-gap: 10px; --material-padding: 10px; }
+:root[data-density="spacious"] { --material-gap: 20px; --material-padding: 20px; }
+
+/* Foundation: a coherent hierarchy instead of unrelated page-specific card palettes. */
+:root[data-preset][data-theme] .content :is(.card,.settings-overview-card,.shell-host,.cluster-host-card,.backup-grid-card,.resource-tile,.overview-stat,.pve-stat,.metric-card,.storage-stat) {
+  border: 1px solid var(--material-divider) !important;
+  border-radius: var(--material-radius) !important;
+  background: var(--material-surface) !important;
+  color: var(--theme-text);
+  box-shadow: var(--material-elevation);
+  min-width: 0;
+}
+:root[data-preset][data-theme] .content :is(.page-header,.overview-toolbar,.pve-heading) {
+  gap: var(--material-gap);
+  margin-bottom: var(--material-gap);
+  align-items: center;
+}
+.content :is(.page-header h1,.overview-toolbar h1,.pve-heading h1) {
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.content :is(.page-title-icon,.widget-heading > svg,.widget-title > svg) {
+  color: var(--theme-icon);
+}
+.content :is(.widget-heading,.widget-title,.monitor-panel-head) {
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.content :is(.widget-heading,.widget-title,.monitor-panel-head) h3 {
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+}
+.content :is(.widget-heading,.widget-title,.monitor-panel-head) :is(a,.monitor-text-button) {
+  color: var(--theme-icon);
+  font-weight: 600;
+}
+
+/* Metric cards: align icon, label and number without imposing a fixed height. */
+/* Preserve the established responsive metric sizing from sizing.css and responsive-layout.css. */
+:root[data-preset][data-theme] .content .metric-grid.metric-grid > * {
+  background: var(--material-surface) !important;
+  border: 1px solid var(--material-divider) !important;
+  border-radius: var(--material-radius) !important;
+  box-shadow: var(--material-elevation);
+  height: auto;
+}
+.content .metric-grid.metric-grid :is(strong,.stat-value) {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.content .metric-grid.metric-grid :is(small,.small) {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+:root[data-preset][data-theme] .content .metric-grid.metric-grid :is(.stat-icon,.overview-stat-icon,.monitor-stat-icon) {
+  background: color-mix(in srgb, var(--metric-tone, var(--theme-icon)) 13%, var(--theme-surface)) !important;
+  color: var(--metric-tone, var(--theme-icon)) !important;
+  border: 1px solid color-mix(in srgb, var(--metric-tone, var(--theme-icon)) 23%, transparent);
+  border-radius: min(14px, var(--material-radius));
+}
+.content .metric-grid .green { --metric-tone: var(--material-green); }
+.content .metric-grid .yellow { --metric-tone: var(--material-amber); }
+.content .metric-grid .red { --metric-tone: var(--material-red); }
+.content .metric-grid .blue { --metric-tone: var(--material-blue); }
+.content .metric-grid .purple { --metric-tone: var(--material-purple); }
+
+/* Controls and page navigation use one visual language. */
+:root[data-preset][data-theme] .content :is(.btn.secondary,.btn.ghost,.icon-btn,.monitor-icon) {
+  border-color: var(--material-divider) !important;
+  background: var(--material-surface) !important;
+}
+:root[data-preset][data-theme] .content :is(.btn.secondary,.btn.ghost,.icon-btn,.monitor-icon):not(:disabled):hover {
+  background: var(--material-tint) !important;
+  border-color: var(--theme-icon) !important;
+}
+:root[data-preset][data-theme] .content :is(.tabs,.settings-overview-tabs,.pve-tabbar) {
+  gap: 6px;
+  border-bottom: 1px solid var(--material-divider);
+}
+:root[data-preset][data-theme] .content :is(.tabs,.settings-overview-tabs,.pve-tabbar) > :is(a,button) {
+  border-radius: min(10px, var(--material-radius));
+}
+:root[data-preset][data-theme] .content :is(.tabs,.settings-overview-tabs,.pve-tabbar) > :is(a,button):is(.active,[aria-current="page"],[aria-selected="true"]) {
+  color: var(--theme-icon) !important;
+  background: var(--theme-highlight) !important;
+  border-color: var(--theme-icon) !important;
+}
+:root[data-preset] :is(.content,.modal) :is(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline: 2px solid var(--theme-icon);
+  outline-offset: 2px;
+}
+:root[data-preset][data-theme] .topbar {
+  box-shadow: 0 1px 0 var(--material-divider), 0 3px 12px rgb(0 0 0 / .06);
+}
+
+/* Monitoring: measured values are primary; status colors are mode-aware. */
+.content .monitor-redesign :is(.monitor-layout,.monitor-main,.monitor-sidebar) {
+  gap: var(--material-gap);
+  align-content: start;
+}
+.content .monitor-redesign .monitor-resource-gauges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  min-height: 0;
+}
+:root[data-preset][data-theme] .content .monitor-resource {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 16px 8px;
+  gap: 8px;
+  background: var(--material-tint);
+  border: 1px solid var(--material-divider);
+  border-radius: var(--material-radius);
+  color: var(--theme-text);
+}
+.content .monitor-resource small {
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--theme-muted);
+  line-height: 1.4;
+}
+.content .monitor-arc {
+  width: clamp(64px, 100%, 116px);
+  flex: none;
+  margin: 0 auto;
+}
+.content .monitor-arc::before { background: var(--material-surface); inset: 9px; }
+.content .monitor-arc b { font-size: clamp(12px, 2vw, 21px); font-variant-numeric: tabular-nums; }
+.content .monitor-redesign .monitor-services > .monitor-panel-head {
+  padding: var(--material-padding);
+  border-bottom: 1px solid var(--material-divider);
+}
+.content .monitor-redesign :is(.monitor-alert,.monitor-host-row,.monitor-top-row,.monitor-event,.guest-preview) {
+  border-color: var(--material-divider);
+}
+.content .monitor-redesign :is(.monitor-alert,.monitor-host-row,.monitor-top-row,.monitor-event) small {
+  color: var(--theme-muted);
+}
+.content .monitor-redesign .monitor-stat > span:last-child { gap: 4px; }
+.content .monitor-redesign .monitor-stat strong { line-height: 1.15; }
+
+/* Report panels remain two-up where space permits and never squeeze mobile charts. */
+.content :is(.performance-charts,.thermal-reports .performance-charts) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 23rem),1fr));
+  gap: var(--material-gap);
+  align-items: stretch;
+}
+.content :is(.performance-charts,.thermal-reports .performance-charts) > .card {
+  min-width: 0;
+  min-height: 0;
+}
+.content .thermal-reports {
+  gap: var(--material-gap);
+}
+.content .thermal-summary > .card {
+  background: var(--material-surface);
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.content .thermal-summary > .card h3 { margin: 0; color: var(--theme-muted); }
+.content .thermal-summary > .card strong {
+  color: var(--theme-text);
+  font-size: clamp(23px, 3vw, 30px);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.content .thermal-summary > .card :is(p,small) { margin: 0; color: var(--theme-muted); }
+.content .thermal-readings td:nth-child(2) { font-variant-numeric: tabular-nums; }
+.content .thermal-readings button[aria-pressed="true"] { background: var(--theme-highlight) !important; color: var(--theme-icon) !important; }
+.content .thermal-reports :is(.performance-charts,.thermal-summary) .card > h3 { overflow-wrap: anywhere; }
+.content .recharts-cartesian-axis-tick text { fill: var(--theme-muted); }
+.content .recharts-cartesian-grid line { stroke: var(--material-divider); }
+.content .recharts-default-tooltip {
+  border-radius: var(--material-radius) !important;
+  box-shadow: var(--material-elevation);
+}
+.content .recharts-tooltip-label { font-weight: 600; }
+.content :is(.mini-meter,.performance-pool-bar) { background: var(--material-track); }
+.content .mini-meter > span { background: var(--theme-icon); }
+.content :is(.table-wrap,.table-container,.monitor-table-scroll) { max-width: 100%; overflow-x: auto; }
+.content :is(.table-wrap,.monitor-table-scroll) th { background: var(--material-tint); color: var(--theme-muted); }
+.content :is(.table-wrap,.monitor-table-scroll) :is(td,th) { border-color: var(--material-divider); }
+
+/* Short, intentional feedback only on actionable surfaces. Never move the chart or table. */
+@media (hover:hover) and (pointer:fine) {
+  :root[data-preset][data-theme] .content :is(button.card,a.card,button.monitor-resource,.metric-grid > button,.metric-grid > a):not(:disabled):hover {
+    border-color: var(--theme-icon) !important;
+    box-shadow: var(--material-hover);
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-animations="on"][data-transitions="on"] .content :is(button.card,a.card,.monitor-resource,.metric-grid > button,.metric-grid > a,.tabs > a,.tabs > button) {
+    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+  }
+}
+:root[data-animations="off"] .content :is(.card,.monitor-resource,.recharts-wrapper),
+:root[data-transitions="off"] .content :is(.card,.monitor-resource,.recharts-wrapper) {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 640px) {
+  .content .monitor-redesign .monitor-resource-gauges { gap: 6px; }
+  .content .monitor-resource { padding: 12px 4px; }
+  .content .monitor-arc { width: min(100%, 88px); }
+  .content .monitor-arc::before { inset: 6px; }
+  .content .monitor-arc b { font-size: 14px; }
+  .content .monitor-resource small { font-size: 10px; }
+}
+@media (max-width: 360px) {
+  .content .monitor-redesign .monitor-resource-gauges { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  .content :is(.card,.monitor-resource,.metric-grid > *) { border: 1px solid CanvasText !important; box-shadow: none !important; }
+  .content .monitor-arc { border: 1px solid CanvasText; }
+}
+
+/* Stable legend colours match the chart series in every palette. */
+.content .traffic-ring-legend p:first-child i { background: var(--material-blue); }
+.content .traffic-ring-legend p:nth-child(2) i { background: var(--material-green); }
+.content .report-charts { gap: var(--material-gap); }
+.content .report-charts > .card { min-width: 0; min-height: 0; }
+.content :is(.monitor-resource,.report-charts,.performance-charts) .recharts-surface { max-width: 100%; }
+@media (max-width:640px) {
+  :root[data-preset][data-theme] .content .monitor-resource { padding: 12px 4px; }
+}
