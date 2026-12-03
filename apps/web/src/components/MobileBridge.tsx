@@ -1,7 +1,7 @@
 import {useEffect,useRef} from 'react';
-import {useApi} from '../hooks';
-import {api} from '../api';
-import {getAccessToken} from '../session';
+import {useApi,refreshResources} from '../hooks';
+import {api,sessionIdentity} from '../api';
+import {getAccessToken,clearTokens} from '../session';
 import {overviewData} from '../overview-data';
 import {summaryValue} from '../report-value';
 import {canAccessPage} from '../permissions';
@@ -20,13 +20,17 @@ export default function MobileBridge(){
  const session=useApi<any>('/auth/me',null);
  const role=session.data?.user?.role;
  const signedIn=!!role&&role!=='none'&&!session.error;
- const unavailable=useRef(false);
+ const unavailable=useRef(false),checking=useRef(false),logout=useRef(false),generation=useRef(0);
+ const publishedSession=useRef('');
  const dashboard=useApi<any>(signedIn?'/dashboard':null,null,30000);
  const backups=useApi<any>(signedIn?'/backups':null,null,60000);
  const temperature=useApi<any>(signedIn?'/monitoring/temperatures?period=day':null,null,60000);
  const alerts=useApi<any>(signedIn?'/header-notifications':null,null,30000);
  const publish=()=>{
-  if(!signedIn||!getAccessToken()||unavailable.current||document.visibilityState==='hidden'){clear();return}
+  const identity=sessionIdentity(getAccessToken());
+  if(!signedIn||!identity||unavailable.current||logout.current||document.visibilityState==='hidden'){clear();return}
+  if(publishedSession.current&&publishedSession.current!==identity){unavailable.current=true;clear();return}
+  publishedSession.current=identity;
   const fresh=summaryValue('current',dashboard)==='current'&&!dashboard.data?.refreshing;
   const d=fresh?dashboard.data:null;
   const o=d?overviewData(d,backups.error?null:backups.data,'',''):null;
@@ -47,7 +51,7 @@ export default function MobileBridge(){
   send({type:'iclusters.mobile.snapshot',version:1,at:Date.now(),clusterBase,clusterId,
    theme:{mode:root.dataset.theme==='light'?'light':'dark',preset:a.preset,accent:hex(a.accent),radius:a.borderRadius,density:a.density,motion:a.animations&&!a.reduceMotion&&a.smoothTransitions,palette},
    routes:routes.filter(path=>canAccessPage(path,role)),
-   pushProtocol:1,
+   pushProtocol:1,sessionControls:1,
    history,sensors,series,locale:document.documentElement.lang,
    sampleAt:d?.sampledAt||null,
    values:{nodes:o?.inventoryKnown?o.nodes.length:null,online:o?.inventoryKnown?o.nodes.filter((n:any)=>n.status==='online').length:null,
@@ -56,13 +60,13 @@ export default function MobileBridge(){
     backups:bFresh&&o?.backupKnown?number(o.backupCount):null,cpu:number(o?.cpu),memory:number(o?.memory),disk:number(o?.disk),system:hottest('system'),drive:hottest('drive')},
    temperatureHost:host?.name||null});
  };
- useEffect(()=>{publish();const expired=()=>{unavailable.current=true;clear()};const interrupted=()=>{unavailable.current=true;clear()};const theme=()=>publish();const visible=()=>{if(document.visibilityState==='hidden')clear();else publish()};window.addEventListener('iclusters-session-expired',expired);window.addEventListener('iclusters-session-unavailable',interrupted);document.addEventListener('visibilitychange',visible);window.addEventListener('iclusters-appearance',theme);const timer=window.setInterval(publish,15000);return()=>{window.clearInterval(timer);window.removeEventListener('iclusters-session-expired',expired);window.removeEventListener('iclusters-session-unavailable',interrupted);document.removeEventListener('visibilitychange',visible);window.removeEventListener('iclusters-appearance',theme)}});
+ useEffect(()=>{publish();const expired=()=>{generation.current++;unavailable.current=true;publishedSession.current='';clear()};const interrupted=()=>{generation.current++;unavailable.current=true;clear()};const theme=()=>publish();const visible=()=>{if(document.visibilityState==='hidden')clear();else publish()};window.addEventListener('iclusters-session-expired',expired);window.addEventListener('iclusters-session-unavailable',interrupted);document.addEventListener('visibilitychange',visible);window.addEventListener('iclusters-appearance',theme);const timer=window.setInterval(publish,15000);return()=>{window.clearInterval(timer);window.removeEventListener('iclusters-session-expired',expired);window.removeEventListener('iclusters-session-unavailable',interrupted);document.removeEventListener('visibilitychange',visible);window.removeEventListener('iclusters-appearance',theme)}});
  useEffect(()=>{
   if(!signedIn)return;
   let live=true;
   const request=async(event:Event)=>{
    const d=(event as CustomEvent).detail;
-   if(!getAccessToken()||!d||typeof d.id!=='string'||! /^[a-zA-Z0-9-]{1,80}$/.test(d.id)||typeof d.token!=='string'||! /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/.test(d.token)||!['enable','disable','test'].includes(d.action))return;
+   if(unavailable.current||logout.current||!getAccessToken()||!d||typeof d.id!=='string'||! /^[a-zA-Z0-9-]{1,80}$/.test(d.id)||typeof d.token!=='string'||! /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/.test(d.token)||!['enable','disable','test'].includes(d.action))return;
    try{
     const result=await api('/mobile/push',{method:'POST',body:JSON.stringify({token:d.token,action:d.action,severity:d.severity==='critical'?'critical':'warning'})});
     if(live)send({type:'iclusters.mobile.push.result',version:1,id:d.id,ok:true,enabled:result.enabled===true,accepted:result.accepted===true});
@@ -73,6 +77,44 @@ export default function MobileBridge(){
   window.addEventListener('iclusters-mobile-push',request);
   return()=>{live=false;window.removeEventListener('iclusters-mobile-push',request)};
  },[signedIn,role]);
+ useEffect(()=>{
+  let mounted=true;
+  const reconnect=async()=>{
+   if(checking.current||logout.current||document.visibilityState==='hidden')return;
+   unavailable.current=true;clear();
+   const identity=sessionIdentity(getAccessToken()),ticket=++generation.current;
+   if(!identity)return;
+   checking.current=true;
+   try{
+    const verified=await api('/auth/me');
+    if(!mounted||ticket!==generation.current||sessionIdentity(getAccessToken())!==identity||!verified?.user?.role||verified.user.role==='none')return;
+    // Refresh mounted reads only; never resubmit a management action.
+    await refreshResources(['/auth/me','/dashboard','/backups','/monitoring/temperatures','/header-notifications']);
+    if(mounted&&ticket===generation.current&&sessionIdentity(getAccessToken())===identity){publishedSession.current=identity;unavailable.current=false;}
+   }catch{/* Remain fail-closed until a verified read succeeds. */}
+   finally{checking.current=false;}
+  };
+  const requestLogout=async(event:Event)=>{
+   const detail=(event as CustomEvent).detail;
+   if(logout.current||!detail||typeof detail.id!=='string'||! /^[a-zA-Z0-9-]{1,80}$/.test(detail.id)||!getAccessToken())return;
+   logout.current=true;generation.current++;unavailable.current=true;
+   try{
+    await api('/account/logout',{method:'POST',body:'{}'});
+    if(detail.forget===true){try{localStorage.clear();sessionStorage.clear()}catch{/* The server session is already revoked. */}}
+    // Acknowledgement precedes local token clearing, which unmounts this bridge.
+    send({type:'iclusters.mobile.logout.result',version:1,id:detail.id,ok:true});
+    clearTokens();window.location.assign('/');
+   }catch{
+    if(mounted)send({type:'iclusters.mobile.logout.result',version:1,id:detail.id,ok:false});
+    logout.current=false;void reconnect();
+   }
+  };
+  const resume=()=>{if(unavailable.current)void reconnect()};
+  const timer=window.setInterval(resume,15000);
+  window.addEventListener('iclusters-mobile-reconnect',reconnect);window.addEventListener('online',reconnect);
+  window.addEventListener('iclusters-mobile-logout',requestLogout);document.addEventListener('visibilitychange',resume);
+  return()=>{mounted=false;generation.current++;window.clearInterval(timer);window.removeEventListener('iclusters-mobile-reconnect',reconnect);window.removeEventListener('online',reconnect);window.removeEventListener('iclusters-mobile-logout',requestLogout);document.removeEventListener('visibilitychange',resume)};
+ },[]);
  useEffect(()=>()=>clear(),[]);
  return null;
 }
