@@ -1,0 +1,53 @@
+import {useEffect} from 'react';
+import {useApi} from '../hooks';
+import {getAccessToken} from '../session';
+import {overviewData} from '../overview-data';
+import {summaryValue} from '../report-value';
+import {canAccessPage} from '../permissions';
+import {clusterBase,clusterId} from '../cluster-context';
+import {loadAppearance} from '../appearance';
+
+type NativeWindow=Window&{ReactNativeWebView?:{postMessage:(message:string)=>void}};
+const bridge=()=> (window as NativeWindow).ReactNativeWebView;
+export const hasMobileBridge=()=>typeof bridge()?.postMessage==='function';
+const send=(value:object)=>{try{bridge()?.postMessage(JSON.stringify(value))}catch{/* Native host may have closed. */}};
+const clear=()=>send({type:'iclusters.mobile.clear',version:1});
+const routes=['/','/proxmox','/docker','/storage','/network','/backups','/monitoring','/alerts','/users','/settings','/account','/tools/shell','/tools/sftp'];
+const number=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
+const hex=(value:string)=>/^#[0-9a-f]{6}$/i.test(value.trim())?value.trim():null;
+export default function MobileBridge(){
+ const session=useApi<any>('/auth/me',null);
+ const role=session.data?.user?.role;
+ const signedIn=!!role&&role!=='none'&&!session.error;
+ const dashboard=useApi<any>(signedIn?'/dashboard':null,null,30000);
+ const backups=useApi<any>(signedIn?'/backups':null,null,60000);
+ const temperature=useApi<any>(signedIn?'/monitoring/temperatures?period=day':null,null,60000);
+ const alerts=useApi<any>(signedIn?'/header-notifications':null,null,30000);
+ const publish=()=>{
+  if(!signedIn||!getAccessToken()){clear();return}
+  const fresh=summaryValue('current',dashboard)==='current'&&!dashboard.data?.refreshing;
+  const d=fresh?dashboard.data:null;
+  const o=d?overviewData(d,backups.error?null:backups.data,'',''):null;
+  const bFresh=summaryValue('current',backups)==='current'&&!backups.data?.refreshing;
+  const t=temperature.error?null:temperature.data;
+  const host=t?.hosts?.find((h:any)=>h.id===t.host);
+  const hottest=(kind:string)=>{
+   if(!t?.enabled||!host?.online||host.registeredOnly||host.paired===false)return null;
+   const values=(t.sensors||[]).filter((s:any)=>s.kind===kind&&typeof s.latest==='number'&&Number.isFinite(s.latest)&&Math.abs(Date.now()-s.lastSeen)<=180000).map((s:any)=>s.latest);
+   return values.length?Math.max(...values):null;
+  };
+  const a=loadAppearance(),root=document.documentElement,styles=getComputedStyle(root);
+  const palette=Object.fromEntries(['--theme-surface','--theme-text','--theme-muted','--theme-input','--theme-icon'].map(key=>[key,styles.getPropertyValue(key).trim()]));
+  send({type:'iclusters.mobile.snapshot',version:1,at:Date.now(),clusterBase,clusterId,
+   theme:{mode:root.dataset.theme==='light'?'light':'dark',preset:a.preset,accent:hex(a.accent),radius:a.borderRadius,density:a.density,motion:a.animations&&!a.reduceMotion&&a.smoothTransitions,palette},
+   routes:routes.filter(path=>canAccessPage(path,role)),
+   values:{nodes:o?.inventoryKnown?o.nodes.length:null,online:o?.inventoryKnown?o.nodes.filter((n:any)=>n.status==='online').length:null,
+    vms:o?.inventoryKnown?o.guests.filter((g:any)=>g.type==='qemu').length:null,lxc:o?.inventoryKnown?o.guests.filter((g:any)=>g.type==='lxc').length:null,
+    docker:o?.dockerKnown?number(o.dockerCount):null,alerts:alerts.error||!alerts.data?null:number(alerts.data.attentionCount),
+    backups:bFresh&&o?.backupKnown?number(o.backupCount):null,cpu:number(o?.cpu),memory:number(o?.memory),disk:number(o?.disk),system:hottest('system'),drive:hottest('drive')},
+   temperatureHost:host?.name||null});
+ };
+ useEffect(()=>{publish();const expired=()=>clear();const unavailable=()=>clear();const theme=()=>publish();window.addEventListener('iclusters-session-expired',expired);window.addEventListener('iclusters-session-unavailable',unavailable);window.addEventListener('iclusters-appearance',theme);const timer=window.setInterval(publish,15000);return()=>{window.clearInterval(timer);window.removeEventListener('iclusters-session-expired',expired);window.removeEventListener('iclusters-session-unavailable',unavailable);window.removeEventListener('iclusters-appearance',theme)}});
+ useEffect(()=>()=>clear(),[]);
+ return null;
+}
