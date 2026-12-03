@@ -25,3 +25,6 @@
 
 .shell-input-recovery{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.5rem;flex:none}
 .shell-input-recovery button{white-space:nowrap}
+
+.mobile-terminal-keys{display:none}
+@media (max-width:800px),(pointer:coarse){.mobile-terminal-keys{display:flex;gap:5px;overflow-x:auto;flex:none;padding:6px 0;scrollbar-width:thin}.mobile-terminal-keys .btn{min-height:44px;min-width:44px;flex:none;white-space:nowrap;padding:8px 10px}.mobile-terminal-keys .btn:focus-visible{outline:2px solid currentColor;outline-offset:-3px}}

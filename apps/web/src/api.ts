@@ -6,6 +6,10 @@ import {getAccessToken,getRefreshToken,setTokens,clearTokens,usesCookieSession} 
 export {getAccessToken,setTokens,clearTokens} from './session';
 const API = import.meta.env.VITE_API_URL || '';
 let refreshInFlight:Promise<boolean>|null=null;
+export function sessionIdentity(token:string){
+ if(!token)return '';
+ try{const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return typeof claims.sub==='string'&&typeof claims.sid==='string'?JSON.stringify([claims.sub,claims.sid]):token}catch{return token}
+}
 function renewedSession(previous:string){
  const current=getAccessToken();
  if(!current||current===previous)return false;
@@ -82,10 +86,20 @@ export async function api<T = any>(path: string, options: RequestInit & {cluster
   }catch(error){throw updateAwareError(error)}
 }
 
+const activeApprovals=new Set<string>();
 export async function confirmedApi<T=any>(path:string, options:RequestInit={},review?:{title?:string;description?:string}):Promise<T>{
+ const key=JSON.stringify([sessionIdentity(getAccessToken()),clusterId,localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||'',path,(options.method||'POST').toUpperCase(),typeof options.body==='string'?options.body:'']);
+ if(activeApprovals.has(key))throw Object.assign(new Error('An identical action is already in progress. Check its status before retrying.'),{status:409});
+ activeApprovals.add(key);
+ try{return await executeConfirmed<T>(path,options,review)}finally{activeApprovals.delete(key)}
+}
+async function executeConfirmed<T=any>(path:string, options:RequestInit={},review?:{title?:string;description?:string}):Promise<T>{
  const host=localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||'';let confirmation:string|undefined,grant='';
+ const approvedSession=sessionIdentity(getAccessToken());
+ const assertContext=()=>{if(sessionIdentity(getAccessToken())!==approvedSession||host!==(localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||''))throw Object.assign(new Error('Session changed. Retry the action.'),{status:409});};
  for(let attempt=0;attempt<4;attempt++){
   if(review&&host!==(localStorage.getItem(clusterStorageKey('iclusters_docker_host'))||''))throw new Error('Docker host changed. Action cancelled.');
+  assertContext();
   try{return await api<T>(path,{...options,headers:{...Object.fromEntries(new Headers(options.headers).entries()),'X-IClusters-Docker-Host':host,...(grant?{'X-IClusters-SSH-Grant':grant}:{})}},confirmation)}catch(e:any){
    if(e.status===409&&e.body?.confirmationPhrase){const phrase=e.body.confirmationPhrase;if(e.body.sshTarget){grant=await new Promise<string>((resolve,reject)=>window.dispatchEvent(new CustomEvent('iclusters-ssh-approval',{detail:{target:e.body.sshTarget,title:review?.title,description:approvalDescription(review?.description||e.body.approvalDescription),path,dockerHost:host,method:options.method||'POST',body:JSON.parse(String(options.body||'{}')),resolve,reject}})));confirmation=phrase;continue;}const entered=await new Promise<string>((resolve,reject)=>window.dispatchEvent(new CustomEvent('iclusters-action-confirmation',{detail:{phrase,path,title:review?.title,description:approvalDescription(review?.description||e.body.approvalDescription),resolve,reject}})));if(entered!==phrase)throw new Error('Confirmation cancelled');confirmation=phrase;continue;}
    if(e.status===428&&e.body?.sshTarget){grant=await new Promise<string>((resolve,reject)=>window.dispatchEvent(new CustomEvent('iclusters-ssh-approval',{detail:{target:e.body.sshTarget,title:review?.title,description:approvalDescription(review?.description||e.body.approvalDescription),path,dockerHost:host,method:options.method||'POST',body:JSON.parse(String(options.body||'{}')),resolve,reject}})));continue;}

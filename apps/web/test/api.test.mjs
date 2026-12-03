@@ -36,10 +36,12 @@ try{
  await test('Proxmox confirmation combines warning approval and SSH authentication without native prompt',async()=>{
   const c=await client();c.setTokens('token','refresh');let calls=0,requests=[];window.prompt=()=>{throw Error('Native prompt must not open')};window.dispatchEvent=e=>{if(e.type==='iclusters-api-write')return;assert.equal(e.type,'iclusters-ssh-approval');assert.equal(e.detail.target,'vm:pve:100');e.detail.resolve('grant')};globalThis.fetch=async(url,options)=>{requests.push(options);return ++calls===1?response(409,{confirmationPhrase:'CONFIRM reboot',sshTarget:'vm:pve:100'}):response(200,{ok:true})};assert.deepEqual(await c.confirmedApi('/actions/proxmox/vm/100/reboot',{method:'POST',body:JSON.stringify({node:'pve'})}),{ok:true});assert.equal(new Headers(requests[1].headers).get('X-IClusters-SSH-Grant'),'grant');assert.equal(requests[1].headers['X-IClusters-Confirm'],'CONFIRM reboot');
  });
- await test('PUT and DELETE target approvals use SSH modal metadata and pin selected Docker host without native passkeys',async()=>{
-  for(const method of ['PUT','DELETE']){const c=await client();c.setTokens('token','refresh');c.setDockerHost('original-host');let detail,requests=[];window.prompt=()=>{throw Error('Native confirmation must not open')};window.dispatchEvent=e=>{if(e.type==='iclusters-ssh-approval'){detail=e.detail;c.setDockerHost('changed-host');detail.resolve('verified grant')}};
+ await test('PUT and DELETE target approvals use SSH modal metadata and pin unchanged Docker host without native passkeys',async()=>{
+  for(const method of ['PUT','DELETE']){const c=await client();c.setTokens('token','refresh');c.setDockerHost('original-host');let detail,requests=[];window.prompt=()=>{throw Error('Native confirmation must not open')};window.dispatchEvent=e=>{if(e.type==='iclusters-ssh-approval'){detail=e.detail;detail.resolve('verified grant')}};
    globalThis.fetch=async(url,options)=>{requests.push(options);return requests.length===1?response(409,{confirmationPhrase:'server binding',sshTarget:'node:pve'}):response(200,{ok:true})};
    await c.confirmedApi('/network/dns/pve',{method,body:'{"dns1":"192.0.2.1"}'});assert.equal(detail.method,method);assert.equal(detail.target,'node:pve');assert.equal(detail.dockerHost,'original-host');assert.equal(new Headers(requests[1].headers).get('X-IClusters-SSH-Grant'),'verified grant');assert.equal(new Headers(requests[1].headers).get('X-IClusters-Docker-Host'),'original-host');
+   requests=[];window.dispatchEvent=e=>{if(e.type==='iclusters-ssh-approval'){c.setDockerHost('changed-host');e.detail.resolve('verified grant')}};
+   await assert.rejects(c.confirmedApi('/network/dns/pve',{method,body:'{"dns1":"192.0.2.1"}'}),{status:409});assert.equal(requests.length,1);
   }
  });
  await test('terminal streaming shares token refresh and returns an unread authenticated response',async()=>{
@@ -66,19 +68,23 @@ try{
   };
   const results=await Promise.all([c.api('/docker'),c.api('/storage')]);assert.equal(refreshes,1);assert.ok(results.every(r=>r.ok));
  });
- await test('confirmation retries stay on the original Docker host even when selection changes',async()=>{
+ await test('confirmation retries are cancelled when the selected Docker host changes',async()=>{
   const c=await client();c.setDockerHost('node-a:lxc/101');const calls=[];
   globalThis.fetch=async(url,options)=>{calls.push(new Headers(options.headers));return calls.length===1?response(409,{confirmationPhrase:'CONFIRM host-a'}):response(200,{ok:true});};
   window.dispatchEvent=e=>{if(e.type==='iclusters-action-confirmation'){c.setDockerHost('node-b:lxc/101');e.detail.resolve('CONFIRM host-a')}};
-  await c.confirmedApi('/docker/volume/data',{method:'DELETE'});
-  assert.equal(calls[0].get('X-IClusters-Docker-Host'),'node-a:lxc/101');assert.equal(calls[1].get('X-IClusters-Docker-Host'),'node-a:lxc/101');
-  assert.equal(calls[1].get('X-IClusters-Confirm'),'CONFIRM host-a');
+  await assert.rejects(c.confirmedApi('/docker/volume/data',{method:'DELETE'}),{status:409});
+  assert.equal(calls.length,1);assert.equal(calls[0].get('X-IClusters-Docker-Host'),'node-a:lxc/101');
+  assert.equal(calls[0].get('X-IClusters-Confirm'),null);
+  c.setDockerHost('node-a:lxc/101');calls.length=0;window.dispatchEvent=e=>{if(e.type==='iclusters-action-confirmation')e.detail.resolve('CONFIRM host-a')};
+  await c.confirmedApi('/docker/volume/data',{method:'DELETE'});assert.equal(calls.length,2);assert.equal(calls[1].get('X-IClusters-Docker-Host'),'node-a:lxc/101');assert.equal(calls[1].get('X-IClusters-Confirm'),'CONFIRM host-a');
  });
- await test('direct Engine confirmation does not switch to a subsequently selected agent',async()=>{
+ await test('direct Engine confirmation is cancelled if an agent is subsequently selected',async()=>{
   const c=await client();const calls=[];
   globalThis.fetch=async(url,options)=>{calls.push(new Headers(options.headers));return calls.length===1?response(409,{confirmationPhrase:'CONFIRM direct'}):response(200);};
   window.dispatchEvent=e=>{if(e.type==='iclusters-action-confirmation'){c.setDockerHost('node-b:lxc/101');e.detail.resolve('CONFIRM direct')}};
-  await c.confirmedApi('/docker/prune/volumes',{method:'POST'});assert.equal(calls[1].get('X-IClusters-Docker-Host'),'');
+  await assert.rejects(c.confirmedApi('/docker/prune/volumes',{method:'POST'}),{status:409});assert.equal(calls.length,1);assert.equal(calls[0].get('X-IClusters-Docker-Host'),'');
+  c.setDockerHost('');calls.length=0;window.dispatchEvent=e=>{if(e.type==='iclusters-action-confirmation')e.detail.resolve('CONFIRM direct')};
+  await c.confirmedApi('/docker/prune/volumes',{method:'POST'});assert.equal(calls.length,2);assert.equal(calls[1].get('X-IClusters-Docker-Host'),'');
  });
  await test('request headers and cancellation signals reach fetch',async()=>{
   const c=await client(),controller=new AbortController();let seen;
