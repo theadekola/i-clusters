@@ -1,3 +1,6 @@
+import MobileDevices from './MobileDevices';
+import MobileConnectionCodes from './MobileConnectionCodes';
+import './mobile-connection.css';
 import AccountPermissions from './AccountPermissions';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {Clock,ShieldCheck,UserRound,Mail,Calendar,Layers,SlidersHorizontal,Activity as Pulse,KeyRound,ChevronRight} from 'lucide-react';
@@ -69,5 +72,5 @@ export default function MyAccountPage(){
  const session=useApi<any>('/auth/me',null);
  const actor=session.data?.user;
  if(!actor)return <section className="account-page"><h1>View account</h1>{session.error?<p role="alert">{session.error}<button onClick={session.refresh}>Retry</button></p>:<ReportLoading/>}</section>;
- return <AccountPage key={actor.sub||actor.id} selected={{...actor,id:actor.sub||actor.id}} actor={actor} self/>;
+ return <AccountPage key={actor.sub||actor.id} selected={{...actor,id:actor.sub||actor.id}} actor={actor} self><MobileConnectionCodes/><MobileDevices/></AccountPage>;
 }

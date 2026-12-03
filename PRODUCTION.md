@@ -344,3 +344,34 @@ Under Pair a Proxmox node, select a discovered node and choose **Connect Automat
 The standard installer and updater export only Caddy's public local root certificate into `secrets/ca/controller-ca.pem`, already mounted read-only into the API. Automatic setup transfers that public certificate into the connector's root-protected configuration. Publicly trusted controller certificates use normal system trust. A controller using another private CA must supply the appropriate public CA at this path. Private keys are never exported. The configured `WEB_ORIGIN` must be the HTTPS origin reachable from the node.
 
 Setup refuses existing connector files or an existing node registration. Recheck or update an existing connector rather than overwriting it. Failed service installation removes newly created connector files; uncertain or interrupted installation requires inspecting the host before retrying. A missing heartbeat is shown as unverified, never as success. In-progress tracking is in memory; if the API restarts, inspect the node and existing connections before attempting a new installation. Credentials are not persisted. Manual pairing remains available for standalone Docker hosts and as a fallback.
+
+### i-Clusters Mobile workspace
+
+Open Account > Profile to display the browser and mobile connection QR codes. The QR codes contain only the current trusted HTTPS controller address (and the current cluster path, if applicable), never an owner setup token or authentication secret. The standalone mobile app can handle its connection scheme, and its in-app scanner can read either QR format. Confirm the controller address on the phone before signing in.
+
+The Expo mobile app receives version-1 read-only summary messages from the authenticated dashboard. Management actions remain on existing pages with unchanged role, session and action-confirmation enforcement. No new public API, extra port or mobile credential store is necessary. Older controllers continue working in WebView mode; native summaries require the updated controller. Verify TLS, login, sign-out, cluster switching, role restrictions and all relevant controls on a real phone before distribution.
+
+#### Mobile notifications and discovery
+
+The HTTPS-only /api/mobile/discovery endpoint provides a non-sensitive product/protocol marker, with no credentials, host inventory, or setup secrets. Native LAN discovery is opt-in and restricted to the current authorised private IPv4 /24 range on the default HTTPS port 6002. If your controller uses another port, VLAN, or a hostname-only certificate, use the verified address or QR code instead. Never bypass TLS validation.
+
+Continuous monitoring is performed by the existing controller and its cluster workers, independently of mobile app uptime. In the signed Expo app, sign in to a cluster and use the mobile bell control to explicitly register, test or disable push notifications. Delivery uses the fixed HTTPS Expo Push Service endpoint. Registration is bound to a real user session, current cluster access and existing alert permissions. The controller periodically removes expired or revoked registrations. Push data is limited to a generic alert notification, not infrastructure names, IP addresses, credentials or alert details. The server stores the device routing token in its protected runtime state; treat runtime backups as sensitive. Expo, APNs and FCM process push routing data, and an accepted ticket is not proof of receipt on a device.
+
+Allow outbound HTTPS to exp.host only if native push is desired. The mobile release owner must configure the matching Expo EAS project, FCM and APNs credentials. Enable push security at the Expo project only if the controller is configured to use its matching EXPO_PUSH_ACCESS_TOKEN environment variable; do not expose or log this credential. Existing notification preferences still govern delivery, and the native path sends new warning/critical alerts in immediate or digest mode outside quiet hours, and recovery notifications for previously delivered alerts when recovery delivery is enabled. Repeat reminders remain on existing channels. Other notification channels continue to operate unchanged. Explicit logout/revocation disables further server-side delivery for that session; an already accepted push may still appear. Mobile background checks are optional reachability checks, not an alternative to controller monitoring.
+
+Physical Android and iPhone testing, including app-closed delivery, certificate trust, role boundaries and management controls, is required before release.
+
+#### Local Bonjour discovery
+
+The controller can optionally advertise the configured HTTPS port using the local DNS-SD service type _iclusters._tcp. Install avahi-daemon on the Debian/Ubuntu controller host if required, then run:
+
+```sh
+sudo iclusters discovery enable
+sudo iclusters discovery status
+# To stop advertising:
+sudo iclusters discovery disable
+```
+
+Enable discovery only on a trusted local network. Configure Avahi's interfaces and local firewall/VLAN policy before advertising; do not expose mDNS to the internet. Advertisement contains product/service type and HTTPS port, not credentials or authentication links. Rerun enable if the dashboard port changes. The mobile native Bonjour browser checks the current private IPv4 /24 and verifies the controller over trusted HTTPS. A hostname-only certificate may require the existing trusted URL or QR code instead. Native discovery is optional; ordinary HTTPS access is unaffected.
+
+Mobile push recovery and digest delivery use existing controller preferences, UTC digest boundaries and quiet hours. Recovery is sent only for alerts previously delivered to that registration and never for an unverified manually closed condition. Existing authorization, severity filtering, retry backoff and notification receipts still apply. Messages remain generic to avoid exposing infrastructure details. The app-store check requires the matching published application. A signed release and physical-device validation remain separate requirements.

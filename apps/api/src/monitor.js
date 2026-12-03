@@ -7,6 +7,7 @@ import {operationalNodes} from './node-agents.js';
 import {dockerImageUpdates} from './docker-image-updates.js';
 import {observeHeaderActivity} from './header-notifications.js';
 import {notifier} from './notifications.js';
+import {mobilePush} from './mobile-push.js';
 import {dockerFleet,monitoredDocker} from './docker-fleet.js';
 import {agentContext} from './node-agents.js';
 import crypto from 'node:crypto';
@@ -150,4 +151,4 @@ export function createMonitor(sources=providers,persistence={get,mutate},checkSe
   return {...await collect(name),sampledAt:new Date().toISOString()};
  },invalidate:async()=>{generation++;latest=null;progress=null;inFlight=null;readings.clear();}};
 }
-export const monitor=createMonitor(providers,{get,mutate},extraServices,dockerFleet,alerts=>notifier.deliver(alerts),snapshot=>dockerImageUpdates.observe(snapshot));
+export const monitor=createMonitor(providers,{get,mutate},extraServices,dockerFleet,alerts=>Promise.allSettled([notifier.deliver(alerts),mobilePush.deliver(alerts)]),snapshot=>dockerImageUpdates.observe(snapshot));

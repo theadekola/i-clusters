@@ -1,3 +1,4 @@
+import {mobilePush} from './mobile-push.js';
 import {createProxmoxConsole} from './proxmox-console.js';
 import {createClusterProfiles} from './cluster-profiles.js';
 import {disconnectCluster} from './cluster-config.js';
@@ -98,7 +99,7 @@ import { request,pve,docker,dockerSnapshot,proxmoxVmAction,proxmoxLxcAction,prox
 import { encode,required,integer,httpError,retention,pveWrite,backupJobs,createBackupJob,runBackupJob,toggleBackupJob,backupArchives,restoreArchive,truenas } from './infrastructure.js';
 
 
-export function createApp({guestConsole=createProxmoxConsole(),profiles=process.env.ICLUSTERS_CLUSTER_PROFILE?null:createClusterProfiles(),onClusterAdded=()=>{},onSessionRevoked=closeSessionAccess,authenticate=auth,authorize=requireRole,audit=writeAudit,monitor=liveMonitor,db=pool,configuration=configurationStore,activity=headerNotifications,notificationService=notifier,connectorUpdates=connectorUpdater,autoConnectorUpdates=automaticConnectorUpdates,connectionService=connectionActions,connectorAddress=connectorSSHAddress,guestPermissions=guestPermissionRepair,powerPermissions=powerPermissionSetup,guestConnectionReader=createGuestConnectionReader({config:clusterConfig}),imageUpdates=dockerImageUpdates,imageUpdateInstaller=installDockerImageUpdate,dockerUpdateQuery=docker,operationJournalFile,nodePairing=automaticNodePairing,storageEditor=storageResourceEditor,guestStorageService=guestStorage,storageConfigurationManager=storageConfigurationService}={}){
+export function createApp({guestConsole=createProxmoxConsole(),profiles=process.env.ICLUSTERS_CLUSTER_PROFILE?null:createClusterProfiles(),onClusterAdded=()=>{},onSessionRevoked=closeSessionAccess,authenticate=auth,authorize=requireRole,audit=writeAudit,monitor=liveMonitor,db=pool,configuration=configurationStore,activity=headerNotifications,notificationService=notifier,mobilePushService=mobilePush,connectorUpdates=connectorUpdater,autoConnectorUpdates=automaticConnectorUpdates,connectionService=connectionActions,connectorAddress=connectorSSHAddress,guestPermissions=guestPermissionRepair,powerPermissions=powerPermissionSetup,guestConnectionReader=createGuestConnectionReader({config:clusterConfig}),imageUpdates=dockerImageUpdates,imageUpdateInstaller=installDockerImageUpdate,dockerUpdateQuery=docker,operationJournalFile,nodePairing=automaticNodePairing,storageEditor=storageResourceEditor,guestStorageService=guestStorage,storageConfigurationManager=storageConfigurationService}={}){
 
  const app=express(),readCache=createReadCache(),reportPerformance=createReportPerformance();
  app.use((req,res,next)=>{const started=performance.now();res.on('finish',()=>{if(req.method==='GET'&&req.route?.path)reportPerformance.record(req.route.path,performance.now()-started,res.statusCode)});next()});
@@ -143,6 +144,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    res.status(201).json({user});
   }finally{if(req.body){req.body.password='';delete req.body.setupToken;}}
  });
+ app.get('/api/mobile/discovery',(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)return res.sendStatus(403);res.json({product:'i-clusters',mobileProtocol:1,version:buildInfo.version});});
  app.get('/api/health',async(req,res,next)=>{try{await db.query('SELECT 1');res.json({ok:true,version:buildInfo.version,time:new Date().toISOString()});}catch(e){res.status(503).json({ok:false,error:'Database is unavailable'});}});
  const finishSignIn=async(req,res,user,remember)=>{
    const device=String(req.get('User-Agent')||'').slice(0,200);
@@ -179,6 +181,9 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    return guestConsole.start(req,res,audit,kind);
   });
  }
+ app.post('/api/mobile/push',authorize('viewer'),loginLimiter,async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure)return res.sendStatus(403);res.json(await mobilePushService.configure(req.user,req.body));});
+ app.get('/api/mobile/push/devices',authorize('viewer'),(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure||!req.user.sid)return res.sendStatus(403);res.json({devices:mobilePushService.list(req.user)});});
+ app.delete('/api/mobile/push/devices/:id',authorize('viewer'),loginLimiter,async(req,res)=>{res.set('Cache-Control','no-store');if(!req.secure||!req.user.sid)return res.sendStatus(403);const result=mobilePushService.revoke(req.user,req.params.id);await audit(req,'mobile.push.revoke',req.params.id,{},'success');res.json(result);});
  accountPermissionRoutes(app,db,authorize,onSessionRevoked);
  app.use('/api/product',productRouter(db));
  app.use('/api/account',accountSecurityRouter({db,audit,limiter:loginLimiter,onSessionRevoked}));
