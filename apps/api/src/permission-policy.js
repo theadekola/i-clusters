@@ -64,6 +64,7 @@ export function permits(selection, method, url, body = {}, sub) {
   if (selection == null) return true;
   const path = url.split('?')[0].replace(/\/+$/, '');
   const has = key => selection.includes(key);
+  if(method==='GET'&&path==='/mobile/push/devices'||method==='DELETE'&&/^\/mobile\/push\/devices\/[a-f0-9]{32}$/.test(path))return true;
   if(method==='POST'&&path==='/mobile/push')return body?.action==='disable'||permits(selection,'GET','/alerts',{},sub);
   if (/^\/account\//.test(path) || path === '/auth/me') return true; // Existing routes are self-service.
   if (method === 'GET' || method === 'HEAD') {
