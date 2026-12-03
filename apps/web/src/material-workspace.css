@@ -267,3 +267,13 @@
   .content :is(.card,.monitor-resource,.metric-grid > *) { border: 1px solid CanvasText !important; box-shadow: none !important; }
   .content .monitor-arc { border: 1px solid CanvasText; }
 }
+
+/* Stable legend colours match the chart series in every palette. */
+.content .traffic-ring-legend p:first-child i { background: var(--material-blue); }
+.content .traffic-ring-legend p:nth-child(2) i { background: var(--material-green); }
+.content .report-charts { gap: var(--material-gap); }
+.content .report-charts > .card { min-width: 0; min-height: 0; }
+.content :is(.monitor-resource,.report-charts,.performance-charts) .recharts-surface { max-width: 100%; }
+@media (max-width:640px) {
+  :root[data-preset][data-theme] .content .monitor-resource { padding: 12px 4px; }
+}
