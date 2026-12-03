@@ -66,19 +66,7 @@
 }
 
 /* Metric cards: align icon, label and number without imposing a fixed height. */
-:root[data-preset][data-theme] .content .metric-grid.metric-grid {
-  gap: var(--material-gap);
-  --metric-height: 116px;
-  --metric-padding: 14px;
-  --metric-icon: 40px;
-  --metric-value: 24px;
-}
-:root[data-preset][data-density="compact"] .content .metric-grid.metric-grid {
-  --metric-height: 104px; --metric-padding: 10px; --metric-icon: 34px; --metric-value: 21px;
-}
-:root[data-preset][data-density="spacious"] .content .metric-grid.metric-grid {
-  --metric-height: 132px; --metric-padding: 18px; --metric-icon: 44px;
-}
+/* Preserve the established responsive metric sizing from sizing.css and responsive-layout.css. */
 :root[data-preset][data-theme] .content .metric-grid.metric-grid > * {
   background: var(--material-surface) !important;
   border: 1px solid var(--material-divider) !important;
@@ -88,10 +76,12 @@
 }
 .content .metric-grid.metric-grid :is(strong,.stat-value) {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .content .metric-grid.metric-grid :is(small,.small) {
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 :root[data-preset][data-theme] .content .metric-grid.metric-grid :is(.stat-icon,.overview-stat-icon,.monitor-stat-icon) {
   background: color-mix(in srgb, var(--metric-tone, var(--theme-icon)) 13%, var(--theme-surface)) !important;
@@ -249,10 +239,6 @@
   transition: none !important;
 }
 @media (max-width: 640px) {
-  :root[data-preset][data-theme] .content .metric-grid.metric-grid {
-    grid-template-columns: repeat(auto-fit,minmax(min(100%, 9rem),1fr));
-    --metric-icon: 32px; --metric-padding: 10px; --metric-value: 20px;
-  }
   .content .monitor-redesign .monitor-resource-gauges { gap: 6px; }
   .content .monitor-resource { padding: 12px 4px; }
   .content .monitor-arc { width: min(100%, 88px); }
