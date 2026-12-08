@@ -18,6 +18,7 @@ if($text -match '-----BEGIN'){
     if($text -notmatch '\A-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)\s+-----END CERTIFICATE-----\s*\z'){throw 'Expected a single public PEM certificate.'}
     $bytes=[Convert]::FromBase64String($Matches[1] -replace '\s','')
 }
+if([System.Security.Cryptography.X509Certificates.X509Certificate2]::GetCertContentType([byte[]]$bytes) -ne [System.Security.Cryptography.X509Certificates.X509ContentType]::Cert){throw 'Only a public certificate is allowed; private-key containers are rejected.'}
 $cert=[System.Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$bytes)
 function Get-Fingerprint($item){
     $sha=[System.Security.Cryptography.SHA256]::Create()
@@ -41,7 +42,7 @@ try{
     }
     Write-Warning "$Action changes the $Scope Trusted Root Certification Authorities store. A trusted root can authenticate other HTTPS sites."
     if((Read-Host "Type $Action to approve this exact fingerprint") -cne $Action){throw 'Cancelled. No trust change was made.'}
-    $store=[System.Security.Cryptography.X509Certificates.X509Store]::new('Root',[System.Security.Cryptography.X509Certificates.StoreLocation]::$Scope)
+    $store=[System.Security.Cryptography.X509Certificates.X509Store]::new('Root',[System.Security.Cryptography.X509Certificates.StoreLocation]$Scope)
     try{
         $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
         $matchesExact=@($store.Certificates | Where-Object {(Get-Fingerprint $_) -ceq $fingerprint})
