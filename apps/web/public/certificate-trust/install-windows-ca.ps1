@@ -16,7 +16,7 @@ $bytes=[System.IO.File]::ReadAllBytes($file.FullName)
 $text=[System.Text.Encoding]::ASCII.GetString($bytes)
 if($text -match '-----BEGIN'){
     if($text -notmatch '\A-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\r\n]+)\s+-----END CERTIFICATE-----\s*\z'){throw 'Expected a single public PEM certificate.'}
-    $bytes=[Convert]::FromBase64String($Matches[1] -replace '\s','')
+    $bytes=[Convert]::FromBase64String(($Matches[1] -replace '\s',''))
 }
 if([System.Security.Cryptography.X509Certificates.X509Certificate2]::GetCertContentType([byte[]]$bytes) -ne [System.Security.Cryptography.X509Certificates.X509ContentType]::Cert){throw 'Only a public certificate is allowed; private-key containers are rejected.'}
 $cert=[System.Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$bytes)
