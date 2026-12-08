@@ -1,0 +1,48 @@
+name: Windows certificate helper checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check certificate validation without changing Windows trust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $helper = Join-Path $PWD 'apps/web/public/certificate-trust/install-windows-ca.ps1'
+          $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+          $temp = Join-Path $env:RUNNER_TEMP 'iclusters-ca-check'
+          New-Item -ItemType Directory -Path $temp -Force | Out-Null
+          function New-Fixture([bool]$ca, [string]$file) {
+            $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=i-Clusters CI fixture', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $req.CertificateExtensions.Add([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($ca, $false, 0, $true))
+            $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(1))
+            try {
+              [IO.File]::WriteAllBytes($file,$cert.RawData)
+              return [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($cert.RawData))
+            } finally { $cert.Dispose() }
+          }
+          function Expect-Rejection([scriptblock]$operation) {
+            $rejected = $false
+            try { & $operation } catch { $rejected = $true }
+            if (-not $rejected) { throw 'Invalid certificate unexpectedly accepted' }
+          }
+          try {
+            $root = Join-Path $temp 'root.crt'
+            $leaf = Join-Path $temp 'leaf.crt'
+            $fp = New-Fixture $true $root
+            $leafFp = New-Fixture $false $leaf
+            & $helper -CertificatePath $root -ExpectedFingerprint $fp -Action Inspect
+            $pem = Join-Path $temp 'root.pem'
+            [IO.File]::WriteAllText($pem, "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String([IO.File]::ReadAllBytes($root)) + "`n-----END CERTIFICATE-----`n")
+            & $helper -CertificatePath $pem -ExpectedFingerprint $fp -Action Inspect
+            Expect-Rejection { & $helper -CertificatePath $root -ExpectedFingerprint ('0' * 64) -Action Inspect }
+            Expect-Rejection { & $helper -CertificatePath $leaf -ExpectedFingerprint $leafFp -Action Inspect }
+            [IO.File]::AppendAllText($pem, [IO.File]::ReadAllText($pem))
+            Expect-Rejection { & $helper -CertificatePath $pem -ExpectedFingerprint $fp -Action Inspect }
+          } finally {
+            $rsa.Dispose()
+            Remove-Item -LiteralPath $temp -Recurse -Force
+          }
