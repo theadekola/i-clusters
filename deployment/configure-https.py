@@ -16,7 +16,7 @@ def configure(path):
     try:
         local = ipaddress.ip_address(host).is_private
     except ValueError:
-        local = host == "localhost" or host.endswith(".local")
+        local = host == "localhost" or host.lower().endswith((".local", ".home.arpa", ".internal"))
     # Public domains retain their ACME settings and chosen port.
     if not local:
         lines = [line for line in original.splitlines(keepends=True) if not line.startswith(("LAN_HTTP_POLICY=", "LAN_REDIRECT_HOST="))]
