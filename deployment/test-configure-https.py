@@ -29,6 +29,16 @@ class MigrationTests(unittest.TestCase):
                 self.assertIn("WEB_PORT=8080\n", path.read_text())
                 self.assertFalse(module.configure(path))
 
+    def test_customer_private_dns_names(self):
+        for host in ("controller.home.arpa", "office.internal", "lab.local"):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / ".env"
+                path.write_text(f"WEB_ORIGIN=https://{host}:6002\nWEB_PORT=6003\nHTTPS_PORT=6002\n")
+                self.assertTrue(module.configure(path))
+                self.assertIn("CADDY_TLS=tls internal\n", path.read_text())
+                self.assertIn(f"WEB_ORIGIN=https://{host}:6002\n", path.read_text())
+                self.assertFalse(module.configure(path))
+
     def test_public_domain_is_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env"

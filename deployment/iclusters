@@ -23,12 +23,16 @@ case "$command" in
   certificate)
     case "${2:-}" in
       '') docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null ;;
+      --fingerprint)
+        grep -qx 'CADDY_TLS=tls internal' .env || { echo 'This controller is not configured for the built-in LAN CA.' >&2; exit 1; }
+        docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null | openssl x509 -noout -fingerprint -sha256
+        ;;
       --apple-profile)
         grep -qx 'CADDY_TLS=tls internal' .env || { echo 'The Apple trust profile is for controllers using the built-in LAN CA.' >&2; exit 1; }
         docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt </dev/null |
           python3 deployment/apple-trust-profile.py
         ;;
-      *) echo 'Usage: sudo iclusters certificate [--apple-profile]' >&2; exit 2 ;;
+      *) echo 'Usage: sudo iclusters certificate [--apple-profile|--fingerprint]' >&2; exit 2 ;;
     esac
     ;;
   backup) bash deployment/controller-backup.sh "${2:?Backup directory required}" "${3:?age public recipient required}";;
