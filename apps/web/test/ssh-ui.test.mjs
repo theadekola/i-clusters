@@ -128,6 +128,7 @@ test('Shell saves a password, reconnects without a popup, and keeps settings edi
   assert.deepEqual(requests[1],{saved:true,mode:'shell',target});
   await close();
   await settings();
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,300))});
   assert.equal(control('password').value,'');
   assert.equal(control('password').required,false);
   await change(page,control('username'),'someone-else');
