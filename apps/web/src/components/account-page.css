@@ -1,7 +1,7 @@
 .account-page{display:grid;gap:1rem;min-width:0}
 .account-page>.page-header{margin:0}
 .account-page h1{scroll-margin-block-start:5rem}
-.account-layout{display:grid;grid-template-columns:minmax(14.5rem,.68fr) minmax(0,2.6fr);align-items:start;gap:clamp(.65rem,1.3vw,1.15rem)}
+.account-layout{display:grid;grid-template-columns:minmax(16rem,1fr) minmax(0,3fr);align-items:start;gap:clamp(.65rem,1.3vw,1.15rem)}
 .account-identity,.account-panel{border:1px solid var(--theme-border);border-radius:var(--app-radius);background:var(--theme-surface);min-width:0;padding:1rem}
 .account-identity{position:relative;overflow:hidden;text-align:center}
 .account-cover{height:5rem;margin:-1rem -1rem -2rem;background:radial-gradient(ellipse at 75% 0,var(--app-accent),transparent 70%),var(--theme-highlight)}
