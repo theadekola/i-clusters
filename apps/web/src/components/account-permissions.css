@@ -72,3 +72,9 @@
   .perm-footer {position:sticky;bottom:0;z-index:1;box-shadow:0 -3px 10px color-mix(in srgb,var(--theme-input) 22%,transparent)}
   .perm-row {padding-block:.27rem}
 }
+
+/* Permission state is communicated by icons, colour, text and aria-checked, not borders. */
+.permissions-workspace .perm-row{border-top:0}
+.permissions-workspace .perm-controls button{border:0}
+.permissions-workspace .perm-controls button:disabled[aria-checked=false]{border:0}
+.permissions-workspace .perm-controls button:focus-visible{outline:2px solid var(--theme-icon);outline-offset:2px}

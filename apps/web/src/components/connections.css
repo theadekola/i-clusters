@@ -124,3 +124,11 @@
 .connections-page .connection-inventory.grid .connection-row-actions .btn span {
  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
 }
+
+/* Keep the short API-connected follow-up compact; full connection forms are unchanged. */
+.modal.modal:has(.connection-setup-flow[data-step=proxmox-options]){width:min(36rem,calc(100vw - 32px));max-width:100%;padding:clamp(14px,2vw,20px)}
+.modal.modal:has(.connection-setup-flow[data-step=proxmox-options]) .modal-head{margin-block-end:10px}
+.connection-setup-flow[data-step=proxmox-options]{display:grid;gap:12px;line-height:1.5}
+.connection-setup-flow[data-step=proxmox-options]>p{margin:0}
+.connection-setup-flow[data-step=proxmox-options]>.btn{justify-self:start}
+.connection-setup-flow[data-step=proxmox-options] .connection-setup-actions{margin-top:0;gap:8px}

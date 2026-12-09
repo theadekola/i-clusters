@@ -7,8 +7,18 @@
 .sidebar-account .sidebar-popover{position:absolute;z-index:12;bottom:100%;left:.25rem;width:max-content;min-width:9rem;padding:.4rem;border:1px solid var(--theme-border);border-radius:.75rem;background:var(--theme-surface);box-shadow:var(--card-shadow)}
 .sidebar-popover button{justify-content:flex-start;width:100%;padding:.4rem .75rem}.sidebar-popover button[aria-checked=true]{background:var(--theme-highlight);color:var(--theme-icon)}
 
-/* Keep the two menus in the hit-testing layer of their respective navigation bars. */
+/* Keep the profile menu in the sidebar hit-testing layer. */
 .sidebar:has(.sidebar-popover){z-index:45}
 .header-theme{position:relative;display:flex;flex:none}
-.header-theme .sidebar-popover{position:absolute;inset-block-start:calc(100% + .5rem);inset-inline-end:0;z-index:15;display:flex;flex-direction:column;gap:.25rem;padding:.35rem;background:var(--theme-surface);border:1px solid var(--theme-border);border-radius:.7rem;box-shadow:var(--card-shadow)}
-.header-theme .sidebar-popover button{justify-content:center;min-width:42px;min-height:42px;padding:0}
+
+/* Two-state, immediate theme control with a full-size keyboard/touch target. */
+.header-theme .theme-mode-switch{display:grid;place-items:center;box-sizing:border-box;width:64px;min-width:64px;height:44px;padding:0;border:0;border-radius:24px;background:transparent;color:var(--theme-text);cursor:pointer;flex:none}
+.theme-mode-switch .theme-switch-track{position:relative;display:flex;align-items:center;justify-content:space-between;width:60px;height:30px;padding:0 7px;box-sizing:border-box;border:1px solid var(--theme-border);border-radius:999px;background:var(--theme-input);color:var(--theme-icon)}
+.theme-mode-switch[aria-checked=true] .theme-switch-track{background:#06111f;color:#e3f4ff;border-color:#38617b}
+.theme-switch-track>svg{flex:none}
+.theme-switch-thumb{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--app-accent-fill);box-shadow:0 1px 4px #0003;transition:transform 150ms ease}
+.theme-mode-switch[aria-checked=true] .theme-switch-thumb{transform:translateX(30px);background:#f7fbff}
+.theme-mode-switch:focus-visible{outline:2px solid var(--theme-icon);outline-offset:2px}
+.theme-switch-error{position:absolute;inset-block-start:100%;inset-inline-end:0;width:min(16rem,75vw);margin:0;padding:.65rem;background:var(--theme-surface);color:var(--theme-text);border-radius:.5rem;z-index:15;overflow-wrap:anywhere}
+:root[data-animations=off] .theme-switch-thumb,:root[data-transitions=off] .theme-switch-thumb{transition:none}
+@media(prefers-reduced-motion:reduce){.theme-switch-thumb{transition:none}}

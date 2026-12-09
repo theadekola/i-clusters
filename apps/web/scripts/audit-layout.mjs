@@ -992,17 +992,22 @@ try{
    const themeButton=page.locator('.header-theme button').first();
    assert.ok((await themeButton.boundingBox()).x>(await page.locator('#header-language').boundingBox()).x);
    const savedAppearance=await page.evaluate(()=>localStorage.getItem('iclusters_appearance'));
-   for(const [name,mode] of [['Light','light'],['Dark','dark'],['System','system']]){
-    await themeButton.click();
-    const choices=page.locator('.header-theme [role=menuitemradio]');
-    const boxes=await choices.evaluateAll(items=>items.map(item=>{const {x,y,width,height}=item.getBoundingClientRect();return {x,y,width,height}}));
-    assert.equal(boxes.length,3);
-    boxes.forEach((box,index)=>{assert.ok(box.x>=0&&box.x+box.width<=width&&box.height>=40);if(index)assert.ok(Math.abs(box.x-boxes[0].x)<1&&box.y>=boxes[index-1].y+boxes[index-1].height)});
-    const item=page.getByRole('menuitemradio',{name:copy(name),exact:true});
-    assert.equal(await item.innerText(),'');
-    await item.click();
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('iclusters_appearance')).theme),mode);
+   assert.equal(await themeButton.getAttribute('role'),'switch');
+   const switchBox=await themeButton.boundingBox();
+   assert.ok(switchBox.x>=0&&switchBox.x+switchBox.width<=width&&switchBox.height>=40);
+   const originalTheme=await page.evaluate(()=>document.documentElement.dataset.theme);
+   for(const input of ['click','keyboard']){
+    const previousTheme=await page.evaluate(()=>document.documentElement.dataset.theme);
+    const next=previousTheme==='dark'?'light':'dark';
+    if(input==='click')await themeButton.click();else{await themeButton.focus();await page.keyboard.press('Space')}
+    assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),next);
+    assert.equal(await themeButton.getAttribute('aria-checked'),String(next==='dark'));
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('iclusters_appearance')).theme),next);
+    assert.equal(await page.locator('.header-theme [role=menu]').count(),0);
    }
+   assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),originalTheme);
+   await page.reload();await themeButton.waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),originalTheme);
    await page.evaluate(saved=>saved===null?localStorage.removeItem('iclusters_appearance'):localStorage.setItem('iclusters_appearance',saved),savedAppearance);
    await page.reload();
    if(width<=800)await page.locator('.nav-toggle').click();

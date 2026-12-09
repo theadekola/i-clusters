@@ -29,3 +29,5 @@
 @container overview (min-width: 620px) and (max-width: 1119px) {
  .content .overview-v2 .overview-stats {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.overview-v2 .overview-connect-prompt{margin-block-end:16px}
