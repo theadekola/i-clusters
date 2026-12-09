@@ -7,10 +7,10 @@ async function component(file){
  const result=await build({entryPoints:[path.join(rootPath,'src',file)],bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic',loader:{'.css':'empty'},write:false,plugins:[{name:'fixture-api',setup(b){b.onResolve({filter:/^@xterm\//},()=>({path:'terminal-fixture',namespace:'terminal-fixture'}));b.onLoad({filter:/.*/,namespace:'terminal-fixture'},()=>({contents:'export class Terminal {} export class FitAddon {}'}));b.onResolve({filter:/\.css$/},()=>({path:'fixture-css',namespace:'fixture-css'}));b.onLoad({filter:/.*/,namespace:'fixture-css'},()=>({contents:''}));b.onResolve({filter:/\/api$/},()=>({path:'fixture-api',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export const setTokens=()=>{};export const clearTokens=()=>{};export const sessionIdentity=token=>token||'';export const api=(...a)=>globalThis.__auditApi(...a);export const confirmedApi=(...a)=>globalThis.__auditConfirmed(...a);export function setDockerHost(id){localStorage.setItem('iclusters_docker_host',id);window.dispatchEvent(new Event('iclusters-connection'));}` }));}}]});
  const modulePath=path.join(directory,'component.mjs');fs.writeFileSync(modulePath,result.outputFiles[0].text);const module=await import(pathToFileURL(modulePath));return {module,cleanup:()=>fs.rmSync(directory,{recursive:true,force:true})};
 }
-async function mounted(file,props,api,mobile=true){
+async function mounted(file,props,api,mobile=true,exportName='default'){
  const dom=new JSDOM('<div id="root"></div>',{url:'https://iclusters.test'});const originals={};for(const k of ['window','document','localStorage','Event','CustomEvent','HTMLElement','FormData','ResizeObserver']){originals[k]=globalThis[k];globalThis[k]=dom.window[k];}
  globalThis.ResizeObserver=class {observe(){}disconnect(){}};dom.window.matchMedia=()=>({matches:mobile,addEventListener(){},removeEventListener(){}});globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.__auditApi=api;globalThis.__auditConfirmed=api;dom.window.confirm=()=>true;
- const built=await component(file),container=dom.window.document.getElementById('root'),root=createRoot(container);const Component=built.module.default;
+ const built=await component(file),container=dom.window.document.getElementById('root'),root=createRoot(container);const Component=built.module[exportName];
  const render=async values=>{await act(async()=>{root.render(React.createElement(MemoryRouter,null,React.createElement(Location),React.createElement(Component,values)));await new Promise(r=>setTimeout(r,0));});};
  await render(props);
  return {dom,container,render,click:async button=>{assert.ok(button,'Expected control is rendered');await act(async()=>{button.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,0));});},close:async()=>{await act(async()=>root.unmount());dom.window.close();built.cleanup();for(const k of Object.keys(originals)){if(originals[k]===undefined)delete globalThis[k];else globalThis[k]=originals[k];}delete globalThis.__auditApi;delete globalThis.__auditConfirmed;}};
@@ -1084,5 +1084,34 @@ test('restore uses a numeric stepper, suggests a free ID and blocks occupied IDs
   const change=async value=>act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(field,value);field.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
   await change('102');assert.equal(field.getAttribute('aria-invalid'),'true');assert.equal(button(page.container,'Restore').disabled,true);
   await change('250000');assert.equal(field.getAttribute('aria-invalid'),'false');assert.equal(button(page.container,'Restore').disabled,false);
+ }finally{await page.close();}
+});
+
+test('changed SSH key requires explicit replacement and a fresh fingerprint check',async()=>{
+ const host='192.0.2.101',oldKey='SHA256:'+'A'.repeat(43),newKey='SHA256:'+'B'.repeat(43);
+ let replaced=false,probes=0;
+ const page=await mounted('components/SSHAccess.tsx',{target:'vm:pve1:101',host,onConnected:()=>{}},async(path,init)=>{
+  if(path==='/ssh/fingerprint'){
+   probes++;
+   if(replaced)return {fingerprint:newKey};
+   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_host_key_changed',host,port:22,expected:[oldKey],canReplace:true}});
+  }
+  assert.equal(path,'/ssh/host-trust/replace');
+  assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],verifiedFingerprint:newKey,confirm:true});
+  replaced=true;return {ok:true};
+ },false,'SSHLogin');
+ try{
+  const waitForProbe=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,350));});
+  await waitForProbe();
+  assert.equal(button(page.container,'Retry SSH verification'),undefined);
+  await page.click(button(page.container,'Revoke SSH verification'));
+  assert.equal(replaced,false);
+  assert.equal(button(page.container,'Verify and replace').disabled,true);
+  const input=page.container.querySelector('.ssh-trust-review input');
+  await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,newKey);input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
+  await page.click(button(page.container,'Verify and replace'));
+  await waitForProbe();
+  assert.equal(replaced,true);assert.equal(probes,2);
+  assert.equal(button(page.container,'Connect').disabled,false);
  }finally{await page.close();}
 });

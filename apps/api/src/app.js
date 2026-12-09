@@ -337,7 +337,9 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/ssh/connections',authorize('admin'),(req,res)=>{try{res.json(publicSavedSSH(req.user.sub,req.query.mode));}catch(e){res.status(500).json({error:'Saved connections unavailable'});}});
  const approvalHosts=new Map();
  app.delete('/api/ssh/connections',authorize('admin'),(req,res)=>{deleteSavedSSH(req.user.sub,req.body.target,req.body.mode);res.json({ok:true});});
- app.post('/api/ssh/fingerprint',authorize('operator'),async(req,res)=>{try{const action=req.body.action===true;if(action){const approval=await resolveActionApproval(req.body.path,req.body.body,req.body.method,{dockerHost:req.body.dockerHost,query:pve});if(!approval||approval.target!==req.body.target)throw httpError('SSH approval does not match the actual target for this action',403);}if(!action&&!['admin','owner'].includes(req.user.role))return res.status(403).json({error:'Shell access requires admin access'});const host=action?await targetSSHHost(req.body.target,pve):req.body.host;try{await connectSSH({host,port:req.body.port,target:req.body.target,username:'host-key-probe',password:'unused'},req.user.sub);}catch(e){if(e.fingerprint){const saved=savedSSH(req.user.sub,req.body.target,req.body.mode);const trust=trustSSHHost(host,req.body.port||22,e.fingerprint,saved&&saved.host===host&&saved.port===Number(req.body.port||22)?saved.fingerprint:undefined);for(const [key,value] of approvalHosts)if(value.expires<Date.now())approvalHosts.delete(key);if(action)approvalHosts.set(`${req.user.sub}:${req.body.target}`,{host,port:Number(req.body.port||22),fingerprint:e.fingerprint,expires:Date.now()+300000});return res.json({host,fingerprint:e.fingerprint,trust:trust.source});}throw e;}res.status(400).json({error:'Host verification unavailable'});}catch(e){res.status(e.status||400).json({error:e.message,...(e.code==='ssh_connection_unavailable'?{code:e.code}:{})});}});
+ app.post('/api/ssh/fingerprint',authorize('operator'),async(req,res)=>{try{const action=req.body.action===true;if(action){const approval=await resolveActionApproval(req.body.path,req.body.body,req.body.method,{dockerHost:req.body.dockerHost,query:pve});if(!approval||approval.target!==req.body.target)throw httpError('SSH approval does not match the actual target for this action',403);}if(!action&&!['admin','owner'].includes(req.user.role))return res.status(403).json({error:'Shell access requires admin access'});const host=action?await targetSSHHost(req.body.target,pve):req.body.host;try{await connectSSH({host,port:req.body.port,target:req.body.target,username:'host-key-probe',password:'unused'},req.user.sub);}catch(e){if(e.fingerprint){const saved=savedSSH(req.user.sub,req.body.target,req.body.mode);const port=Number(req.body.port||22),expected=existingSSHHostPins(host,port);
+   if(classifySSHIdentity(e.fingerprint,expected)==='changed')return res.status(409).json({error:'SSH host key changed. Connection blocked.',code:'ssh_host_key_changed',host,port,expected,canReplace:req.user.role==='owner'&&!action});
+   const trust=trustSSHHost(host,req.body.port||22,e.fingerprint,saved&&saved.host===host&&saved.port===Number(req.body.port||22)?saved.fingerprint:undefined);for(const [key,value] of approvalHosts)if(value.expires<Date.now())approvalHosts.delete(key);if(action)approvalHosts.set(`${req.user.sub}:${req.body.target}`,{host,port:Number(req.body.port||22),fingerprint:e.fingerprint,expires:Date.now()+300000});return res.json({host,fingerprint:e.fingerprint,trust:trust.source});}throw e;}res.status(400).json({error:'Host verification unavailable'});}catch(e){res.status(e.status||400).json({error:e.message,...(e.code==='ssh_connection_unavailable'?{code:e.code}:{})});}});
  app.post('/api/ssh/connect',authorize('operator'),async(req,res)=>{
   try{
    if(req.body.privateKey!==undefined&&!req.secure)throw httpError('Open i-Clusters over HTTPS to use an SSH private key.',400);
@@ -502,6 +504,16 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const pins=existingSSHHostPins(target.host,port),observed=await probeSSHIdentity(target.host,port);
   return {host:target.host,port,observed,expected:pins,status:classifySSHIdentity(observed,pins)};
  },'owner');
+ action('post','/ssh/host-trust/replace','owner','ssh.host-trust.replace',async req=>{
+  const {host,expected,verifiedFingerprint}=req.body,port=Number(req.body.port);
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
+  if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
+  const pins=existingSSHHostPins(host,port);
+  if(!pins.length||!Array.isArray(expected)||pins.length!==expected.length||!pins.every(pin=>expected.includes(pin)))throw httpError('SSH trust changed. Recheck the endpoint.',409);
+  const observed=await probeSSHIdentity(host,port);
+  if(!observed||observed!==verifiedFingerprint)throw httpError('The fingerprint does not match the SSH host. Check it in the trusted console.',409);
+  return replaceSSHHostTrust(host,port,observed,expected);
+ });
  action('post','/monitoring/temperatures/ssh-trust','owner','monitoring.ssh-trust.replace',async req=>{
   if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
   const host=(await sensorNodes()).find(n=>n.name===req.body.node);

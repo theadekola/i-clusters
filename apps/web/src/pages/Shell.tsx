@@ -100,7 +100,19 @@ export default function Shell({mode='shell',visible=true,consoleOnly=false}:{mod
   setError('');
   let saved=savedConnections.data?.[r.target],notice='',requirePassword=false,sshBlocked=false;
   try{
-   if(!configure&&(files||saved?.hasPassword)){
+   let address=r.address||'',unverified=false;
+   if(r.kind!=='Nodes'){
+    try{
+     const kind=r.kind==='Containers'?'lxc':'vm';
+     const result=await api(`/proxmox/${kind}/${encodeURIComponent(r.node)}/${encodeURIComponent(r.vmid||r.id)}/details?view=ssh`);
+     if(result.host&&result.runtime!==false){address=result.host;}
+     else if(!address&&result.host){address=result.host;unverified=true;}
+    }catch(error:any){
+     if(error.status===403){setError(error.message);return;}
+    }
+    if(!address){address=saved?.host||'';unverified=!!address;notice||='Guest address discovery unavailable. Enter its SSH address in the connection form.';}
+   }else if(!address){address=saved?.host||'';unverified=!!address;notice||='Could not look up the node IP. Enter its SSH IP address reachable from i-Clusters.';}
+   if(!configure&&(files||saved?.hasPassword)&&(r.kind==='Nodes'||(saved?.host===address&&!unverified&&!!address))){
     try{
      const session=await api('/ssh/connect',{method:'POST',body:JSON.stringify({saved:true,mode,target:r.target})});
      if(connectionAttempt.current!==attempt){
@@ -121,16 +133,6 @@ export default function Shell({mode='shell',visible=true,consoleOnly=false}:{mod
      }
     }
    }
-   let address=r.address||'',unverified=false;
-   if(r.kind!=='Nodes'){
-    try{
-     const kind=r.kind==='Containers'?'lxc':'vm';
-     const result=await api(`/proxmox/${kind}/${encodeURIComponent(r.node)}/${encodeURIComponent(r.vmid||r.id)}/details?view=ssh`);
-     if(result.host&&result.runtime!==false){address=result.host;}
-     else if(!address&&result.host){address=result.host;unverified=true;}
-    }catch{/* A fresh inventory reading can still be used if the direct request fails. */}
-    if(!address){address=saved?.host||'';unverified=!!address;notice||='Guest address discovery unavailable. Enter its SSH address in the connection form.';}
-   }else if(!address){address=saved?.host||'';unverified=!!address;notice||='Could not look up the node IP. Enter its SSH IP address reachable from i-Clusters.';}
    if(connectionAttempt.current===attempt)setConnection({...r,address,saved,editing:configure,notice,requirePassword,sshBlocked,unverified});
   }finally{
    if(connectionAttempt.current===attempt){
