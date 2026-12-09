@@ -151,6 +151,7 @@ test('saved VM and LXC connections use direct SSH and rejected LXC credentials r
    requests.push({path,body:options?.body&&JSON.parse(options.body)});
    if(path==='/proxmox')return {vms:[{id:'100',name:'vm',node:'pve',status:'running'}],lxc:[{id:'210',name:'ct',node:'pve',status:'running'}]};
    if(path==='/ssh/connections?mode=shell')return {[target]:{host,port:22,username:'root',hasPassword:true}};
+   if(path===`/proxmox/${fail?'lxc/pve/210':'vm/pve/100'}/details?view=ssh`)return {host,runtime:true};
    if(path==='/ssh/connect'){
     if(fail)throw Object.assign(Error('SSH login failed.'),{status:422,body:{code:'ssh_authentication_failed'}});
     return {id:'saved-guest',host};
@@ -181,6 +182,24 @@ test('saved VM and LXC connections use direct SSH and rejected LXC credentials r
    }
   }finally{await page.close();}
  }
+});
+
+test('changed runtime guest IP opens the form without using the saved password',async()=>{
+ const calls=[];
+ const page=await mounted('pages/Shell.tsx',{},async path=>{
+  calls.push(path);
+  if(path==='/proxmox')return {vms:[{id:'101',name:'guest',node:'pve',status:'running'}]};
+  if(path==='/ssh/connections?mode=shell')return {'vm:pve:101':{host:'192.0.2.1',port:22,username:'root',hasPassword:true}};
+  if(path==='/proxmox/vm/pve/101/details?view=ssh')return {host:'192.0.2.2',runtime:true};
+  return {};
+ });
+ try{
+  await page.click(page.container.querySelector('[aria-label="Connect to guest"]'));
+  const dialog=page.container.querySelector('[role=dialog]');
+  assert.equal(dialog.querySelector('[name=host]').value,'192.0.2.2');
+  assert.equal(dialog.querySelector('[name=password]').required,true);
+  assert.equal(calls.includes('/ssh/connect'),false);
+ }finally{await page.close();}
 });
 
 test('VM console shortcut appears after a user login failure or an unreachable SSH service',async()=>{

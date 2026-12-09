@@ -34,7 +34,7 @@ export function SSHLogin({target,host='',preferHost=false,action,connection,edit
  const [reviewing,setReviewing]=useState(false),[verifiedKey,setVerifiedKey]=useState('');
  const [username,setUsername]=useState(saved.username||'root');
  const canReusePassword=!useKey&&!action&&!forgotten&&!requirePassword&&saved.hasPassword&&saved.host===address
-  &&saved.port===Number(port)&&saved.username===username&&(editing||mode==='shell');
+  &&(!saved.fingerprint||saved.fingerprint===fingerprint)&&saved.port===Number(port)&&saved.username===username&&(editing||mode==='shell');
  // Power approval probes resolve the node from the action on the server.
  const probeHost=action?'':address;
  useEffect(()=>{let cancelled=false;setFingerprint('');setError('');setConflict(null);setReviewing(false);setVerifiedKey('');if(!probeHost&&!action)return;setChecking(true);const timer=setTimeout(()=>{api('/ssh/fingerprint',{method:'POST',body:JSON.stringify({host:probeHost,target,port,mode,action:!!action,...(action?{path:action.path,method:action.method,body:action.body,dockerHost:action.dockerHost}:{})})}).then(r=>{if(!cancelled){setFingerprint(r.fingerprint);if(action&&r.host)setAddress(r.host)}}).catch(e=>{if(!cancelled){setError(e.message);if(e.body?.code==='ssh_host_key_changed')setConflict(e.body);if(canOpenConsoleAfterSSHFailure(e))setOfferConsole(true)}}).finally(()=>{if(!cancelled)setChecking(false)})},250);return()=>{cancelled=true;clearTimeout(timer)}},[probeHost,port,target,retry,mode,action]);
@@ -74,7 +74,7 @@ export function SSHLogin({target,host='',preferHost=false,action,connection,edit
    if(openImmediately){onConnected(r);return;}
    pendingConnection.current=r;setConnected(r);
   }catch(e:any){
-   if(e.body?.fingerprint)setFingerprint(e.body.fingerprint);
+   if(e.body?.fingerprint){setFingerprint('');setRetry(v=>v+1);}
    if(canOpenConsoleAfterSSHFailure(e))setOfferConsole(true);
    setError(e.message);
   }finally{setBusy(false);}
