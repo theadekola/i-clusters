@@ -393,3 +393,12 @@ body,.app-shell,.main-shell{min-inline-size:0;max-inline-size:100%}
  .pve-page .summary-table .pve-text-button[title]{max-width:8ch}
  .pve-page .summary-table td:nth-child(6){white-space:normal}
 }
+
+/* Shared dialog fit: content-sized height, consistent smaller padding and viewport gutters. */
+.modal.modal{height:auto;min-height:0;max-inline-size:100%;padding:clamp(12px,1.4vw,18px)}
+.modal.modal .modal-head{align-items:center;margin-block-end:10px;padding-block:0}
+.modal.modal>.card{min-inline-size:0;max-inline-size:100%;margin-block:0}
+.modal.modal :is(.form-grid,.cluster-form)>p{margin-block:4px;overflow-wrap:anywhere}
+.modal.modal :is(.form-grid,.cluster-form) .action-row{margin-block-start:4px}
+.modal.modal .modal-head>.icon-btn{flex-shrink:0}
+@media(max-height:600px){.modal.modal{scroll-padding-block:12px}}

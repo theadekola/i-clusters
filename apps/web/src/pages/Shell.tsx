@@ -76,7 +76,7 @@ export default function Shell({mode='shell',visible=true,consoleOnly=false}:{mod
  const openSession=(host:any,id:string)=>{if(!sessionId)pickerScroll.current=window.scrollY;setError('');setTabs(current=>[...current,{...host,id}]);setActive(id);setSelected(host)};
  const closeTab=(id:string)=>{setTabs(current=>current.filter(t=>t.id!==id));if(active===id)activate(modeTabs.find(t=>t.id!==id)?.id||'')};
  const closeUpdate=(id:string,parentId:string)=>{setTabs(current=>current.filter(t=>t.id!==id));setActive(tabs.find(t=>t.id===parentId)?.id||tabs.find(t=>t.id!==id)?.id||'')};
- const rows=[...(live.data?.nodes||[]).map((r:any)=>({...r,target:`node:${r.name}`,kind:'Nodes',icon:Server,address:r.ip})),...(live.data?.vms||[]).map((r:any)=>({...r,target:`vm:${r.node}:${r.vmid||r.id}`,kind:'Virtual Machines',icon:Monitor})),...(live.data?.lxc||[]).map((r:any)=>({...r,target:`lxc:${r.node}:${r.vmid||r.id}`,kind:'Containers',icon:Box}))];
+ const rows=[...(live.data?.nodes||[]).map((r:any)=>({...r,target:`node:${r.name}`,kind:'Nodes',icon:Server,address:r.ip})),...(live.data?.vms||[]).map((r:any)=>({...r,target:`vm:${r.node}:${r.vmid||r.id}`,kind:'Virtual Machines',icon:Monitor,address:r.addressStatus==='reported'&&Date.now()-Date.parse(r.addressSampledAt)<=60000?r.addresses?.[0]:undefined})),...(live.data?.lxc||[]).map((r:any)=>({...r,target:`lxc:${r.node}:${r.vmid||r.id}`,kind:'Containers',icon:Box,address:r.addressStatus==='reported'&&Date.now()-Date.parse(r.addressSampledAt)<=60000?r.addresses?.[0]:undefined}))];
  const filtered=rows.filter(r=>(type==='all'||r.kind===type)&&`${r.name} ${r.node||''} ${r.address||''} ${r.vmid||r.id||''}`.toLowerCase().includes(search.toLowerCase()));
  const openConsole=(host:any,creation?:ConsoleCreation)=>{
   const kind=host.kind==='Nodes'?'node':host.kind==='Containers'?'lxc':'qemu';
@@ -121,17 +121,17 @@ export default function Shell({mode='shell',visible=true,consoleOnly=false}:{mod
      }
     }
    }
-   let address=saved?.host||r.address;
-   if(!address&&r.kind!=='Nodes'){
+   let address=r.address||'',unverified=false;
+   if(r.kind!=='Nodes'){
     try{
      const kind=r.kind==='Containers'?'lxc':'vm';
      const result=await api(`/proxmox/${kind}/${encodeURIComponent(r.node)}/${encodeURIComponent(r.vmid||r.id)}/details?view=ssh`);
-     address=result.host;
-    }catch{
-     notice||='Guest address discovery unavailable. Enter its SSH address in the connection form.';
-    }
-   }
-   if(connectionAttempt.current===attempt)setConnection({...r,address:address||'',saved,editing:configure,notice,requirePassword,sshBlocked});
+     if(result.host&&result.runtime!==false){address=result.host;}
+     else if(!address&&result.host){address=result.host;unverified=true;}
+    }catch{/* A fresh inventory reading can still be used if the direct request fails. */}
+    if(!address){address=saved?.host||'';unverified=!!address;notice||='Guest address discovery unavailable. Enter its SSH address in the connection form.';}
+   }else if(!address){address=saved?.host||'';unverified=!!address;notice||='Could not look up the node IP. Enter its SSH IP address reachable from i-Clusters.';}
+   if(connectionAttempt.current===attempt)setConnection({...r,address,saved,editing:configure,notice,requirePassword,sshBlocked,unverified});
   }finally{
    if(connectionAttempt.current===attempt){
     connectionAttempt.current=null;
@@ -193,7 +193,8 @@ export default function Shell({mode='shell',visible=true,consoleOnly=false}:{mod
  <Modal open={visible&&!consoleMode&&!!connection} title="Connection Settings" onClose={()=>setConnection(null)}>
   {connection&&<>
    {connection.notice&&<p role="alert" className="error">{connection.notice}</p>}
-   <SSHLogin openImmediately={!files} key={connection.target} target={connection.target} host={connection.address}
+   {connection.unverified&&<p className="muted">Configured or saved IP address; runtime address not verified.</p>}
+   <SSHLogin openImmediately={!files} key={connection.target} target={connection.target} host={connection.address} preferHost
     connection={connection.saved} editing={connection.editing} mode={mode} requirePassword={connection.requirePassword}
     sshBlocked={connection.sshBlocked}
     onOpenConsole={!files&&/^(vm|lxc):/.test(connection.target)&&connection.status==='running'&&live.data?.cluster?.accessMode!=='monitoring'?()=>{

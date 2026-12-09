@@ -26,3 +26,32 @@ export function createGuestAddressReader({budget=100,ttl=30000,fresh=60000,clock
   return new Map(guests.map(g=>{const value=state.values.get(key(g)),available=g.status==='running'&&g.nodeAvailable!==false,valid=available&&value&&!value.failed&&clock()-value.sampledAt<=fresh;return [key(g),{addresses:valid?value.addresses:[],addressStatus:!available?'unavailable':value&&clock()-value.sampledAt>fresh?'stale':value?.failed?'unavailable':value?'reported':'collecting',addressSampledAt:valid?new Date(value.sampledAt).toISOString():null,addressSource:g.type==='qemu'?'QEMU guest agent':'CT runtime interfaces'}]}));
  };
 }
+
+// Explicit static settings are only candidates, never runtime observations.
+// Do not use gateways, DHCP, SLAAC, subnets from network definitions or another guest.
+export function configuredGuestAddresses(config,kind){
+ const rows=[];
+ for(const [key,value] of Object.entries(config||{})){
+  if(typeof value!=='string'||!(kind==='qemu'?/^ipconfig\d+$/:/^net\d+$/).test(key))continue;
+  const row={};
+  for(const entry of value.split(',')){
+   const [name,address]=entry.split('=');
+   if(name==='ip')row.inet=address;
+   if(name==='ip6')row.inet6=address;
+  }
+  rows.push(row);
+ }
+ return guestAddresses(rows);
+}
+export async function readGuestSSHAddress(query,node,id,kind){
+ const base='/nodes/'+encodeURIComponent(node)+'/'+kind+'/'+encodeURIComponent(id);
+ try{
+  const addresses=guestAddresses(await query(base+(kind==='qemu'?'/agent/network-get-interfaces':'/interfaces'),{timeoutMs:4000}));
+  if(addresses.length)return {host:addresses[0],addresses,runtime:true};
+ }catch{/* A missing guest agent must not prevent reading explicit static settings. */}
+ try{
+  const addresses=configuredGuestAddresses(await query(base+'/config',{timeoutMs:4000}),kind);
+  if(addresses.length)return {host:addresses[0],addresses,runtime:false};
+ }catch{/* No evidence of the address. Leave it unset. */}
+ return {host:null,addresses:[],runtime:false};
+}

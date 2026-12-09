@@ -1075,3 +1075,14 @@ test('backup schedule tabs preserve options and submit retention and notificatio
    mailnotification:'failure',retention:'keep-weekly=4',node:'n1'}]);
  }finally{await page.close();}
 });
+
+test('restore uses a numeric stepper, suggests a free ID and blocks occupied IDs',async()=>{
+ const archive={id:'fixture',node:'node-a',type:'qemu',storage:'backup',volid:'backup:backup/archive'};
+ const page=await mounted('components/RestoreDestinationForm.tsx',{archive,busy:false,error:'',onSubmit:event=>event.preventDefault()},async p=>p==='/proxmox'?{vms:[{id:100}],lxc:[{id:102}],errors:[]}:{resources:[{node:'node-a',name:'local-lvm',status:'online',content:'images'}],errors:[]},false);
+ try{
+  const field=page.container.querySelector('input[name=vmid]');assert.ok(field);assert.equal(field.type,'number');assert.equal(field.min,'100');assert.equal(field.max,'999999999');assert.equal(field.step,'1');assert.equal(field.value,'101');assert.equal(page.container.querySelector('select[name=vmid]'),null);
+  const change=async value=>act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(field,value);field.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
+  await change('102');assert.equal(field.getAttribute('aria-invalid'),'true');assert.equal(button(page.container,'Restore').disabled,true);
+  await change('250000');assert.equal(field.getAttribute('aria-invalid'),'false');assert.equal(button(page.container,'Restore').disabled,false);
+ }finally{await page.close();}
+});

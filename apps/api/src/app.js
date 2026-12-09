@@ -5,7 +5,7 @@ import {disconnectCluster} from './cluster-config.js';
 import {createGuestRestarts} from './guest-restarts.js';
 import {topologyConnections} from './topology-connections.js';
 import {retentionCleanup} from './retention-cleanup.js';
-import {guestAddresses} from './guest-addresses.js';
+import {readGuestSSHAddress} from './guest-addresses.js';
 import {classifySSHIdentity,probeSSHIdentity} from './hardware-ssh-diagnostics.js';
 import {trustSSHHost,existingSSHHostPins,replaceSSHHostTrust} from './ssh-host-trust.js';
 import {requestBodyDeadline} from './request-body-deadline.js';
@@ -58,7 +58,7 @@ import {updateShellPresence} from './ssh-idle.js';
 import {streamShellOutput} from './ssh-stream.js';
 import {flag,creationOptions,registerCreation,readCreationStatus,completeCreationHa} from './guest-create-options.js';
 import {bootstrapGuest} from './guest-bootstrap.js';
-import {targetSSHHost} from './ssh-target.js';
+import {targetSSHHost,assertGuestPlacement} from './ssh-target.js';
 import {openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
@@ -451,7 +451,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
    const base=`/nodes/${encode(req.params.node)}/qemu/${encode(req.params.id)}`,result={node:req.params.node,id:req.params.id,errors:[]};
    if(req.query.view==='power')return {status:await pve(base+'/status/current')};
    if(req.query.view==='agent')return {os:await pve(base+'/agent/get-osinfo',{timeoutMs:4000})};
-   if(req.query.view==='ssh')return {host:guestAddresses(await pve(base+'/agent/network-get-interfaces',{timeoutMs:4000}))[0]||null};
+   if(req.query.view==='ssh'){await assertGuestPlacement(req.params.node,req.params.id,'qemu',pve);return readGuestSSHAddress(pve,req.params.node,req.params.id,'qemu');}
    await Promise.all([
      ['status',`${base}/status/current`],['config',`${base}/config?current=1`],['snapshots',`${base}/snapshot`],['interfaces',`${base}/agent/network-get-interfaces`],['history',`${base}/rrddata?timeframe=hour&cf=AVERAGE`],['os',`${base}/agent/get-osinfo`]
    ].map(async([key,path])=>{try{result[key]=await pve(path);}catch(e){result.errors.push(`${key}: ${e.message}`);}}));
@@ -460,7 +460,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  read('/proxmox/lxc/:node/:id/details',async req=>{
    const base=`/nodes/${encode(req.params.node)}/lxc/${encode(req.params.id)}`,result={node:req.params.node,id:req.params.id,errors:[]};
    if(req.query.view==='power')return {status:await pve(base+'/status/current')};
-   if(req.query.view==='ssh')return {host:guestAddresses(await pve(base+'/interfaces',{timeoutMs:4000}))[0]||null};
+   if(req.query.view==='ssh'){await assertGuestPlacement(req.params.node,req.params.id,'lxc',pve);return readGuestSSHAddress(pve,req.params.node,req.params.id,'lxc');}
    await Promise.all([
      ['status',`${base}/status/current`],['config',`${base}/config`],['snapshots',`${base}/snapshot`],['interfaces',`${base}/interfaces`],['history',`${base}/rrddata?timeframe=hour&cf=AVERAGE`]
    ].map(async([key,path])=>{try{result[key]=await pve(path);}catch(e){result.errors.push(`${key}: ${e.message}`);}}));

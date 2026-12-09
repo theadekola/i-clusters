@@ -1080,6 +1080,7 @@
   "Configured hosts": "Konfigurierte Hosts",
   "Configured metric rules": "Konfigurierte metrische Regeln",
   "Configured on i-Clusters server": "Konfiguriert auf i-Clusters-Server",
+  "Configured or saved IP address; runtime address not verified.": "Konfigurierte oder gespeicherte IP-Adresse; aktuelle Adresse nicht verifiziert.",
   "Configured provider rules": "Konfigurierte Anbieterregeln",
   "Configured: {0}; Live: {1}": "Konfiguriert: {0}; Live: {1}",
   "Confirm": "Bestätigen",

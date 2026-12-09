@@ -19,7 +19,7 @@ export function SSHApproval(){
 export function canOpenConsoleAfterSSHFailure(error:{body?:{code?:string}}){
  return error.body?.code==='ssh_authentication_failed'||error.body?.code==='ssh_connection_unavailable';
 }
-export function SSHLogin({target,host='',action,connection,editing=false,mode='shell',openImmediately=false,requirePassword=false,sshBlocked=false,onOpenConsole,onConnected}:{target:string;host?:string;action?:any;connection?:any;editing?:boolean;openImmediately?:boolean;requirePassword?:boolean;sshBlocked?:boolean;mode?:'shell'|'sftp';onOpenConsole?:()=>void;onConnected:(r:any)=>void}){
+export function SSHLogin({target,host='',preferHost=false,action,connection,editing=false,mode='shell',openImmediately=false,requirePassword=false,sshBlocked=false,onOpenConsole,onConnected}:{target:string;host?:string;preferHost?:boolean;action?:any;connection?:any;editing?:boolean;openImmediately?:boolean;requirePassword?:boolean;sshBlocked?:boolean;mode?:'shell'|'sftp';onOpenConsole?:()=>void;onConnected:(r:any)=>void}){
  useEffect(()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('iclusters-ssh-'))localStorage.removeItem(key);}catch{}},[]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[fingerprint,setFingerprint]=useState(''),[showPassword,setShowPassword]=useState(false),[connected,setConnected]=useState<any>(null);const pendingConnection=useRef<any>(null),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;const pending=pendingConnection.current;if(pending?.id)void api('/ssh/session/'+encodeURIComponent(pending.id),{method:'DELETE'}).catch(()=>{})}},[]);
@@ -29,7 +29,7 @@ export function SSHLogin({target,host='',action,connection,editing=false,mode='s
  const secure=window.location.protocol==='https:';
  const saved=connection||{};
  const [saveConnection,setSaveConnection]=useState(!!saved.host),[forgotten,setForgotten]=useState(false);
- const [address,setAddress]=useState(saved.host||host),[port,setPort]=useState(String(saved.port||22)),[checking,setChecking]=useState(false),[retry,setRetry]=useState(0);
+ const [address,setAddress]=useState(preferHost?host:(saved.host||host)),[port,setPort]=useState(String(saved.port||22)),[checking,setChecking]=useState(false),[retry,setRetry]=useState(0);
  const [username,setUsername]=useState(saved.username||'root');
  const canReusePassword=!useKey&&!action&&!forgotten&&!requirePassword&&saved.hasPassword&&saved.host===address
   &&saved.port===Number(port)&&saved.username===username&&(editing||mode==='shell');
