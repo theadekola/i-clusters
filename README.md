@@ -17,11 +17,13 @@
 
 **Self-hosted infrastructure management**
 
-i-Clusters is a self-hosted interface for managing Proxmox VE environments, virtual machines, LXC containers, Docker and TrueNAS. Keep the server names you use in Proxmox VE. It brings inventory, monitoring, supported infrastructure actions, backups, SSH terminals and SFTP into one responsive interface.
+i-Clusters is a self-hosted interface for managing Proxmox VE environments, virtual machines, LXC containers, Docker and TrueNAS. It brings inventory, monitoring, supported infrastructure actions, backups, SSH terminals and SFTP into one responsive interface.
 
 **i-Clusters 1.0.0 is available for self-hosted use** under the [Apache License 2.0](LICENSE). A [documented live installation](docs/audits/2026-11-05-live-interface-and-commercial-review.md#live-coverage) shows the dashboard, VM and container inventory, storage, backup reports and monitoring in use.
 
 **Verified release checks.** On 14 November 2026, revision `5f83343` passed the API and web tests, desktop and mobile browser checks, HTTPS deployment startup, Docker worker recovery, encrypted controller recovery and runtime image scans. See the [recorded results](https://github.com/theadekola/i-clusters/actions/runs/43582273325) and [v1.0.0 release notes](docs/releases/v1.0.0.md).
+
+i-Clusters is an independent project and is not affiliated with or endorsed by Proxmox Server Solutions GmbH.
 
 ## Contents
 
@@ -260,7 +262,6 @@ Use [GitHub Issues](https://github.com/theadekola/i-clusters/issues) for reprodu
 - [Customer acceptance checklist](docs/acceptance-checklist.md)
 - [Contributing](CONTRIBUTING.md) and [third-party notices](THIRD_PARTY_NOTICES.md)
 
-Developed by **The Adekola Team**.
 
 Existing installations are migrated during the normal update. See [i-Clusters name migration](docs/brand-migration.md) for preserved data and compatibility aliases.
 
