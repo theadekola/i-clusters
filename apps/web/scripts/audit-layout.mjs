@@ -259,6 +259,7 @@ try{
    assert.deepEqual(route.request().postDataJSON(),{mode:'shell',target:'vm:node01:100',saved:true});
    return route.fulfill({json:{id:'layout-terminal'}});
   }
+  if(process.env.LAYOUT_REMOTE_PANELS&&path==='/ssh/session/layout-terminal/os')return route.fulfill({json:{id:'ubuntu'}});
   if(process.env.LAYOUT_REMOTE_PANELS&&path.startsWith('/ssh/session/layout-terminal')){
    if(route.request().method()==='GET')return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({output:'Fixture terminal output\r\nfixture$ ',closed:true})+'\n'});
    return route.fulfill({json:{ok:true}});
@@ -493,6 +494,7 @@ try{
    if(process.env.LAYOUT_REMOTE_PANELS&&route==='/tools/shell'){
     await page.getByRole('button',{name:'Connect to Control-VM',exact:true}).first().click();
     await page.locator('.ssh-terminal .xterm-screen').waitFor();
+    await page.locator('.shell-update-label [data-brand="ubuntu"] img').waitFor();
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.shell-clipboard-help').count(),0);
     const box=await page.locator('.shell-active-view>.card').boundingBox();

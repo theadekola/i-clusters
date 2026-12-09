@@ -97,6 +97,24 @@ export async function connectSSH(input,user,sessionId){
  const openedAt=Date.now();
  const id=crypto.randomUUID(),s={user,sessionId,target:input.target,host:input.host,expiresAt:shellDeadline(mode,openedAt),credentialsExpireAt:mode==='sftp'?retained?.expiresAt:undefined,client,stream,mode,output:'',touched:openedAt,closed:false};sessions.set(id,s);const decoder=new StringDecoder('utf8'),closed=()=>{if(s.closed)return;s.output=(s.output+decoder.end()).slice(-262144);s.closed=true;s.onOutput?.();};if(s.mode==='shell')stream.on('data',d=>{s.output=(s.output+decoder.write(d)).slice(-262144);s.onOutput?.();});stream.on('close',()=>{closed();client.end()});client.on('error',closed);client.on('close',closed);return {id,host:s.host};
 }
+export function sessionOS(id,user){
+ const session=shellSession(id,user);
+ if(session.closed||session.mode!=='shell'||! /^(vm|lxc):/.test(session.target||''))return null;
+ if(!session.osId)session.osId=new Promise(resolve=>{
+  let channel,done=false,output='';
+  const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
+  const timer=setTimeout(()=>{finish(null);channel?.close();},4000);
+  session.client.exec('cat /etc/os-release 2>/dev/null || cat /usr/lib/os-release 2>/dev/null',(error,stream)=>{
+   if(error)return finish(null);
+   if(done){stream.close();return;}
+   channel=stream;
+   stream.on('data',chunk=>{if(output.length<8192)output+=chunk.toString().slice(0,8192-output.length)});
+   stream.on('error',()=>finish(null));
+   stream.on('close',code=>finish(code===0?output.match(/^ID=["']?([a-z0-9._-]+)["']?\s*$/im)?.[1]||null:null));
+  });
+ });
+ return session.osId;
+}
 export async function openGuestUpdate(id,user,loginId,resolveHost){
  const parent=shellSession(id,user);
  assertGuestUpdateSession(parent,loginId);

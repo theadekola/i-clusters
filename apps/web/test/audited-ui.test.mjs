@@ -1089,13 +1089,14 @@ test('restore uses a numeric stepper, suggests a free ID and blocks occupied IDs
 
 test('changed SSH key requires explicit replacement and a fresh fingerprint check',async()=>{
  const host='192.0.2.101',oldKey='SHA256:'+'A'.repeat(43),newKey='SHA256:'+'B'.repeat(43);
- let replaced=false,probes=0;
+ let revoked=false,replaced=false,probes=0;
  const page=await mounted('components/SSHAccess.tsx',{target:'vm:pve1:101',host,onConnected:()=>{}},async(path,init)=>{
   if(path==='/ssh/fingerprint'){
    probes++;
    if(replaced)return {fingerprint:newKey};
-   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_host_key_changed',host,port:22,expected:[oldKey],canReplace:true}});
+   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_connection_unavailable',host,port:22,expected:[oldKey],canReplace:true}});
   }
+  if(path==='/ssh/host-trust/revoke'){assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],confirm:true});revoked=true;return {ok:true};}
   assert.equal(path,'/ssh/host-trust/replace');
   assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],verifiedFingerprint:newKey,confirm:true});
   replaced=true;return {ok:true};
@@ -1105,7 +1106,7 @@ test('changed SSH key requires explicit replacement and a fresh fingerprint chec
   await waitForProbe();
   assert.equal(button(page.container,'Retry SSH verification'),undefined);
   await page.click(button(page.container,'Revoke SSH verification'));
-  assert.equal(replaced,false);
+  assert.equal(revoked,true);assert.equal(replaced,false);
   assert.equal(button(page.container,'Verify and replace').disabled,true);
   const input=page.container.querySelector('.ssh-trust-review input');
   await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,newKey);input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
