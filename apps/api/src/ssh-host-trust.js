@@ -13,7 +13,8 @@ export function createSSHHostTrust(filename){
   if(expected&&expected!==fingerprint)throw fail('SSH host key changed. Connection blocked; verify the host through its trusted console before updating its known-host record.');
   const endpoint=JSON.stringify([host.toLowerCase().replace(/^\[|\]$/g,''),Number(port)]);
   let records={};try{if(fs.existsSync(filename))records=JSON.parse(fs.readFileSync(filename,'utf8'));if(!records||Array.isArray(records)||typeof records!=='object')throw Error();}catch{throw fail('SSH known-host records could not be read. Connection blocked.');}
-  const saved=records[endpoint];if(saved){if(saved.fingerprint!==fingerprint)throw fail('SSH host key changed. Connection blocked; verify the host through its trusted console before updating its known-host record.');return {source:'known-host',fingerprint};}
+  const saved=records[endpoint];if(saved?.revoked?.length)throw fail('SSH host key changed. Connection blocked.');
+  if(saved){if(saved.fingerprint!==fingerprint)throw fail('SSH host key changed. Connection blocked; verify the host through its trusted console before updating its known-host record.');return {source:'known-host',fingerprint};}
   records[endpoint]={host,port:Number(port),fingerprint,enrolledAt:new Date().toISOString()};
   fs.mkdirSync(path.dirname(filename),{recursive:true});const temporary=filename+'.'+crypto.randomUUID()+'.tmp';
   try{fs.writeFileSync(temporary,JSON.stringify(records)+'\n',{mode:0o600,flag:'wx'});fs.renameSync(temporary,filename);}finally{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
@@ -61,11 +62,26 @@ function knownHostRecord(host,port,directory){return readKnownHosts(directory)[h
 export function replaceSSHHostTrust(host,port,observed,expected,directory=process.env.DATA_DIR||'runtime'){
  const valid=v=>typeof v==='string'&&/^SHA256:[A-Za-z0-9+/]{43}$/.test(v);
  if(!valid(observed)||!Array.isArray(expected)||!expected.length||expected.some(v=>!valid(v)))throw fail('Confirm the existing and independently verified SSH fingerprints.');
- const pins=existingSSHHostPins(host,port,directory);
- if(JSON.stringify([...pins].sort())!==JSON.stringify([...new Set(expected)].sort())||pins.every(v=>v===observed))throw fail('SSH trust changed since review. Recheck the selected node.');
+ const revoked=revokedSSHHostPins(host,port,directory),pins=revoked.length?revoked:existingSSHHostPins(host,port,directory);
+ if(revoked.includes(observed)||JSON.stringify([...pins].sort())!==JSON.stringify([...new Set(expected)].sort())||pins.every(v=>v===observed))throw fail('SSH trust changed since review. Recheck the selected node.');
  const records=readKnownHosts(directory),endpoint=hostEndpoint(host,port),previous=records[endpoint];
  records[endpoint]={host,port:Number(port),fingerprint:observed,enrolledAt:new Date().toISOString(),superseded:[...new Set([...(previous?.superseded||[]),...pins])].filter(v=>v!==observed)};
+ writeKnownHosts(directory,records);
+ return {fingerprint:observed};
+}
+
+function writeKnownHosts(directory,records){
  fs.mkdirSync(directory,{recursive:true});const file=path.join(directory,'ssh-known-hosts.json'),temporary=file+'.'+crypto.randomUUID()+'.tmp';
  try{fs.writeFileSync(temporary,JSON.stringify(records)+'\n',{mode:0o600,flag:'wx'});fs.renameSync(temporary,file);}finally{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
- return {fingerprint:observed};
+}
+export function revokedSSHHostPins(host,port,directory=process.env.DATA_DIR||'runtime'){
+ return knownHostRecord(host,port,directory)?.revoked||[];
+}
+export function revokeSSHHostTrust(host,port,expected,directory=process.env.DATA_DIR||'runtime'){
+ const pins=existingSSHHostPins(host,port,directory);
+ if(!Array.isArray(expected)||!pins.length||pins.length!==expected.length||!pins.every(pin=>expected.includes(pin)))throw fail('SSH trust changed. Recheck the endpoint.');
+ const records=readKnownHosts(directory),endpoint=hostEndpoint(host,port);
+ records[endpoint]={host,port,revoked:pins,superseded:[...new Set([...(records[endpoint]?.superseded||[]),...pins])]};
+ writeKnownHosts(directory,records);
+ return {revoked:true};
 }

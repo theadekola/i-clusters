@@ -7,7 +7,7 @@ import {topologyConnections} from './topology-connections.js';
 import {retentionCleanup} from './retention-cleanup.js';
 import {readGuestSSHAddress} from './guest-addresses.js';
 import {classifySSHIdentity,probeSSHIdentity} from './hardware-ssh-diagnostics.js';
-import {trustSSHHost,existingSSHHostPins,replaceSSHHostTrust} from './ssh-host-trust.js';
+import {trustSSHHost,existingSSHHostPins,replaceSSHHostTrust,revokeSSHHostTrust,revokedSSHHostPins} from './ssh-host-trust.js';
 import {requestBodyDeadline} from './request-body-deadline.js';
 import {storageConfigurationService} from './storage-configuration-service.js';
 import {createStorageFileUploads} from './storage-file-upload.js';
@@ -59,7 +59,7 @@ import {streamShellOutput} from './ssh-stream.js';
 import {flag,creationOptions,registerCreation,readCreationStatus,completeCreationHa} from './guest-create-options.js';
 import {bootstrapGuest} from './guest-bootstrap.js';
 import {targetSSHHost,assertGuestPlacement} from './ssh-target.js';
-import {openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
+import {sessionOS,openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
 import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup,measurementRetention,pruneMeasurementBackups} from './measurement-history.js';
@@ -337,9 +337,17 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.get('/api/ssh/connections',authorize('admin'),(req,res)=>{try{res.json(publicSavedSSH(req.user.sub,req.query.mode));}catch(e){res.status(500).json({error:'Saved connections unavailable'});}});
  const approvalHosts=new Map();
  app.delete('/api/ssh/connections',authorize('admin'),(req,res)=>{deleteSavedSSH(req.user.sub,req.body.target,req.body.mode);res.json({ok:true});});
- app.post('/api/ssh/fingerprint',authorize('operator'),async(req,res)=>{try{const action=req.body.action===true;if(action){const approval=await resolveActionApproval(req.body.path,req.body.body,req.body.method,{dockerHost:req.body.dockerHost,query:pve});if(!approval||approval.target!==req.body.target)throw httpError('SSH approval does not match the actual target for this action',403);}if(!action&&!['admin','owner'].includes(req.user.role))return res.status(403).json({error:'Shell access requires admin access'});const host=action?await targetSSHHost(req.body.target,pve):req.body.host;try{await connectSSH({host,port:req.body.port,target:req.body.target,username:'host-key-probe',password:'unused'},req.user.sub);}catch(e){if(e.fingerprint){const saved=savedSSH(req.user.sub,req.body.target,req.body.mode);const port=Number(req.body.port||22),expected=existingSSHHostPins(host,port);
+ app.post('/api/ssh/fingerprint',authorize('operator'),async(req,res)=>{try{const action=req.body.action===true;if(action){const approval=await resolveActionApproval(req.body.path,req.body.body,req.body.method,{dockerHost:req.body.dockerHost,query:pve});if(!approval||approval.target!==req.body.target)throw httpError('SSH approval does not match the actual target for this action',403);}if(!action&&!['admin','owner'].includes(req.user.role))return res.status(403).json({error:'Shell access requires admin access'});const host=action?await targetSSHHost(req.body.target,pve):req.body.host;
+  const port=Number(req.body.port||22);
+  if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
+  const recovery=(expected,revoked=false)=>({host,port,expected,revoked,canReplace:req.user.role==='owner'&&!action});
+  const revoked=revokedSSHHostPins(host,port);
+  if(revoked.length)return res.status(409).json({error:'SSH host verification is required before continuing.',code:'ssh_host_key_changed',...recovery(revoked,true)});
+  try{await connectSSH({host,port:req.body.port,target:req.body.target,username:'host-key-probe',password:'unused'},req.user.sub);}catch(e){if(e.fingerprint){const saved=savedSSH(req.user.sub,req.body.target,req.body.mode);const port=Number(req.body.port||22),expected=existingSSHHostPins(host,port);
    if(classifySSHIdentity(e.fingerprint,expected)==='changed')return res.status(409).json({error:'SSH host key changed. Connection blocked.',code:'ssh_host_key_changed',host,port,expected,canReplace:req.user.role==='owner'&&!action});
-   const trust=trustSSHHost(host,req.body.port||22,e.fingerprint,saved&&saved.host===host&&saved.port===Number(req.body.port||22)?saved.fingerprint:undefined);for(const [key,value] of approvalHosts)if(value.expires<Date.now())approvalHosts.delete(key);if(action)approvalHosts.set(`${req.user.sub}:${req.body.target}`,{host,port:Number(req.body.port||22),fingerprint:e.fingerprint,expires:Date.now()+300000});return res.json({host,fingerprint:e.fingerprint,trust:trust.source});}throw e;}res.status(400).json({error:'Host verification unavailable'});}catch(e){res.status(e.status||400).json({error:e.message,...(e.code==='ssh_connection_unavailable'?{code:e.code}:{})});}});
+   const trust=trustSSHHost(host,req.body.port||22,e.fingerprint,saved&&saved.host===host&&saved.port===Number(req.body.port||22)?saved.fingerprint:undefined);for(const [key,value] of approvalHosts)if(value.expires<Date.now())approvalHosts.delete(key);if(action)approvalHosts.set(`${req.user.sub}:${req.body.target}`,{host,port:Number(req.body.port||22),fingerprint:e.fingerprint,expires:Date.now()+300000});return res.json({host,fingerprint:e.fingerprint,trust:trust.source});}
+   if(e.code==='ssh_connection_unavailable'){const pins=existingSSHHostPins(host,port);return res.status(e.status||422).json({error:e.message,code:e.code,...(pins.length?recovery(pins):{})});}
+   throw e;}res.status(400).json({error:'Host verification unavailable'});}catch(e){res.status(e.status||400).json({error:e.message,...(e.code==='ssh_connection_unavailable'?{code:e.code}:{})});}});
  app.post('/api/ssh/connect',authorize('operator'),async(req,res)=>{
   try{
    if(req.body.privateKey!==undefined&&!req.secure)throw httpError('Open i-Clusters over HTTPS to use an SSH private key.',400);
@@ -359,6 +367,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
   }
  });
  app.post('/api/ssh/sftp/:id',authorize('admin'),async(req,res)=>{try{res.json(await sftpOperation(req.params.id,req.user.sub,req.body));}catch(e){res.status(e.status||422).json({error:e.message});}});
+ app.get('/api/ssh/session/:id/os',authorize('admin'),async(req,res)=>{try{res.set('Cache-Control','no-store').json({id:await sessionOS(req.params.id,req.user.sub)});}catch(e){res.status(e.status||422).json({error:e.message});}});
  app.post('/api/ssh/session/:id/guest-update',authorize('admin'),async(req,res)=>{try{res.json(await openGuestUpdate(req.params.id,req.user.sub,req.user.sid,target=>targetSSHHost(target,pve)));}catch(e){res.status(e.status||422).json({error:e.message});}});
  app.get('/api/ssh/session/:id/output',authorize('admin'),(req,res)=>{const s=shellSession(req.params.id,req.user.sub);if(s.mode!=='shell')return res.status(400).json({error:'Not a shell session'});if(!s.closed&&s.hiddenAt==null)s.touched=Date.now();streamShellOutput(req,res,s);});
  app.get('/api/ssh/session/:id',authorize('admin'),(req,res)=>{const s=shellSession(req.params.id,req.user.sub);if(s.mode!=='shell')return res.status(400).json({error:'Not a shell session'});if(s.releaseOutput)return res.status(409).json({error:'Shell output is already streaming'});const output=s.output;s.output='';res.json({output,closed:s.closed});});
@@ -504,11 +513,17 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const pins=existingSSHHostPins(target.host,port),observed=await probeSSHIdentity(target.host,port);
   return {host:target.host,port,observed,expected:pins,status:classifySSHIdentity(observed,pins)};
  },'owner');
+ action('post','/ssh/host-trust/revoke','owner','ssh.host-trust.revoke',req=>{
+  const {host,expected}=req.body,port=Number(req.body.port);
+  if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
+  if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
+  return revokeSSHHostTrust(host,port,expected);
+ });
  action('post','/ssh/host-trust/replace','owner','ssh.host-trust.replace',async req=>{
   const {host,expected,verifiedFingerprint}=req.body,port=Number(req.body.port);
   if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
   if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
-  const pins=existingSSHHostPins(host,port);
+  const revoked=revokedSSHHostPins(host,port),pins=revoked.length?revoked:existingSSHHostPins(host,port);
   if(!pins.length||!Array.isArray(expected)||pins.length!==expected.length||!pins.every(pin=>expected.includes(pin)))throw httpError('SSH trust changed. Recheck the endpoint.',409);
   const observed=await probeSSHIdentity(host,port);
   if(!observed||observed!==verifiedFingerprint)throw httpError('The fingerprint does not match the SSH host. Check it in the trusted console.',409);
