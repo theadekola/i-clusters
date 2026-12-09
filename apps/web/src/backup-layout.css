@@ -86,3 +86,24 @@
 .content :is(.network-traffic,.backup-manager) > :is(.page-header,.network-panel-head) {min-inline-size:0}
 
 .backup-manager .backup-workspace.backup-inventory-full{grid-template-columns:minmax(0,1fr)}
+
+/* Inspection cards should fit their contents, without the old fixed-height side-panel layout. */
+.modal.modal:has(.restore-detail-card){width:min(36rem,100%);max-height:min(42rem,calc(100dvh - 24px))}
+.modal.modal:has(.retention-details,.destination-details){width:min(38rem,100%)}
+.modal.modal:has(.recovery-tests,.operational-panel){width:min(46rem,100%)}
+.restore-redesign .modal.modal .restore-detail-card{min-height:0;height:auto;width:100%;max-width:100%;margin:0;padding:12px;overflow:visible}
+.modal .restore-detail-card .restore-detail-identity{padding:0 0 8px}
+.modal .restore-detail-card>section{padding-top:8px;margin-top:4px;min-width:0}
+.modal .restore-detail-card h4{margin:0 0 8px}
+.modal .restore-detail-card .restore-facts{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;min-width:0}
+.modal .restore-detail-card .restore-facts>div{grid-template-columns:minmax(65px,90px) minmax(0,1fr);margin:0 0 5px;gap:8px;min-width:0}
+.modal .restore-detail-card .restore-facts dd{white-space:normal;overflow-wrap:anywhere}
+.modal .restore-detail-card section>p{margin:0 0 6px}
+.modal .restore-detail-card .restore-detail-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:0}
+.modal .restore-detail-card .restore-detail-actions>.btn{width:auto;flex:1 1 auto;min-width:0}
+.modal .restore-detail-card .restore-detail-actions>small{flex-basis:100%}
+.modal .restore-destination-form{gap:10px}
+.modal .restore-destination-form .restore-name{grid-column:1/-1;max-width:none;margin:0;overflow-wrap:anywhere}
+.modal .restore-destination-form input[type=number]{appearance:auto}
+.modal .restore-destination-form input[type=number]::-webkit-inner-spin-button{opacity:1}
+@media(max-width:480px){.modal .restore-detail-card .restore-detail-actions>.btn{flex-basis:100%}}

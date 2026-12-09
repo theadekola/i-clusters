@@ -252,6 +252,9 @@ try{
    if(Object.keys(visit??{}).length!==1||typeof visit?.feature!=='string'||!visit.feature.trim())failures.push('Invalid product visit payload');
    return route.fulfill({status:204});
   }
+  if(process.env.LAYOUT_REMOTE_PANELS&&path==='/proxmox/vm/node01/100/details'&&new URL(route.request().url()).searchParams.get('view')==='ssh'){
+   return route.fulfill({json:{host:'192.0.2.100',addresses:['192.0.2.100'],runtime:true}});
+  }
   if(process.env.LAYOUT_REMOTE_PANELS&&path==='/ssh/connect'){
    assert.deepEqual(route.request().postDataJSON(),{mode:'shell',target:'vm:node01:100',saved:true});
    return route.fulfill({json:{id:'layout-terminal'}});

@@ -19,7 +19,7 @@ export function SSHApproval(){
 export function canOpenConsoleAfterSSHFailure(error:{body?:{code?:string}}){
  return error.body?.code==='ssh_authentication_failed'||error.body?.code==='ssh_connection_unavailable';
 }
-export function SSHLogin({target,host='',action,connection,editing=false,mode='shell',openImmediately=false,requirePassword=false,sshBlocked=false,onOpenConsole,onConnected}:{target:string;host?:string;action?:any;connection?:any;editing?:boolean;openImmediately?:boolean;requirePassword?:boolean;sshBlocked?:boolean;mode?:'shell'|'sftp';onOpenConsole?:()=>void;onConnected:(r:any)=>void}){
+export function SSHLogin({target,host='',preferHost=false,action,connection,editing=false,mode='shell',openImmediately=false,requirePassword=false,sshBlocked=false,onOpenConsole,onConnected}:{target:string;host?:string;preferHost?:boolean;action?:any;connection?:any;editing?:boolean;openImmediately?:boolean;requirePassword?:boolean;sshBlocked?:boolean;mode?:'shell'|'sftp';onOpenConsole?:()=>void;onConnected:(r:any)=>void}){
  useEffect(()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('iclusters-ssh-'))localStorage.removeItem(key);}catch{}},[]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[fingerprint,setFingerprint]=useState(''),[showPassword,setShowPassword]=useState(false),[connected,setConnected]=useState<any>(null);const pendingConnection=useRef<any>(null),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;const pending=pendingConnection.current;if(pending?.id)void api('/ssh/session/'+encodeURIComponent(pending.id),{method:'DELETE'}).catch(()=>{})}},[]);
@@ -29,13 +29,25 @@ export function SSHLogin({target,host='',action,connection,editing=false,mode='s
  const secure=window.location.protocol==='https:';
  const saved=connection||{};
  const [saveConnection,setSaveConnection]=useState(!!saved.host),[forgotten,setForgotten]=useState(false);
- const [address,setAddress]=useState(saved.host||host),[port,setPort]=useState(String(saved.port||22)),[checking,setChecking]=useState(false),[retry,setRetry]=useState(0);
+ const [address,setAddress]=useState(preferHost?host:(saved.host||host)),[port,setPort]=useState(String(saved.port||22)),[checking,setChecking]=useState(false),[retry,setRetry]=useState(0);
+ const [conflict,setConflict]=useState<{host:string;port:number;expected:string[];canReplace:boolean}|null>(null);
+ const [reviewing,setReviewing]=useState(false),[verifiedKey,setVerifiedKey]=useState('');
  const [username,setUsername]=useState(saved.username||'root');
  const canReusePassword=!useKey&&!action&&!forgotten&&!requirePassword&&saved.hasPassword&&saved.host===address
-  &&saved.port===Number(port)&&saved.username===username&&(editing||mode==='shell');
+  &&(!saved.fingerprint||saved.fingerprint===fingerprint)&&saved.port===Number(port)&&saved.username===username&&(editing||mode==='shell');
  // Power approval probes resolve the node from the action on the server.
  const probeHost=action?'':address;
- useEffect(()=>{let cancelled=false;setFingerprint('');setError('');if(!probeHost&&!action)return;setChecking(true);const timer=setTimeout(()=>{api('/ssh/fingerprint',{method:'POST',body:JSON.stringify({host:probeHost,target,port,mode,action:!!action,...(action?{path:action.path,method:action.method,body:action.body,dockerHost:action.dockerHost}:{})})}).then(r=>{if(!cancelled){setFingerprint(r.fingerprint);if(action&&r.host)setAddress(r.host)}}).catch(e=>{if(!cancelled){setError(e.message);if(canOpenConsoleAfterSSHFailure(e))setOfferConsole(true)}}).finally(()=>{if(!cancelled)setChecking(false)})},250);return()=>{cancelled=true;clearTimeout(timer)}},[probeHost,port,target,retry,mode,action]);
+ useEffect(()=>{let cancelled=false;setFingerprint('');setError('');setConflict(null);setReviewing(false);setVerifiedKey('');if(!probeHost&&!action)return;setChecking(true);const timer=setTimeout(()=>{api('/ssh/fingerprint',{method:'POST',body:JSON.stringify({host:probeHost,target,port,mode,action:!!action,...(action?{path:action.path,method:action.method,body:action.body,dockerHost:action.dockerHost}:{})})}).then(r=>{if(!cancelled){setFingerprint(r.fingerprint);if(action&&r.host)setAddress(r.host)}}).catch(e=>{if(!cancelled){setError(e.message);if(e.body?.code==='ssh_host_key_changed')setConflict(e.body);if(canOpenConsoleAfterSSHFailure(e))setOfferConsole(true)}}).finally(()=>{if(!cancelled)setChecking(false)})},250);return()=>{cancelled=true;clearTimeout(timer)}},[probeHost,port,target,retry,mode,action]);
+ const currentConflict=conflict&&conflict.host===address&&conflict.port===Number(port)?conflict:null;
+ const replaceTrust=async()=>{
+  if(!currentConflict?.canReplace||busy||!verifiedKey.trim())return;
+  setBusy(true);
+  try{
+   await api('/ssh/host-trust/replace',{method:'POST',body:JSON.stringify({host:currentConflict.host,port:currentConflict.port,expected:currentConflict.expected,verifiedFingerprint:verifiedKey.trim(),confirm:true})});
+   if(mounted.current){setForgotten(true);setConflict(null);setReviewing(false);setRetry(v=>v+1);}
+  }catch(e:any){if(mounted.current)setError(e.message);}
+  finally{if(mounted.current)setBusy(false);}
+ };
  const guestAction=action?.path?.match(/^\/actions\/proxmox\/(vm|lxc)\/(\d+)\/([^/]+)$/),actionLabel=guestAction?`Confirm ${guestAction[3]} for ${guestAction[1]==='vm'?'VM':'CT'} ${guestAction[2]}`:action?`Confirm ${action.path.split('/').at(-1)} on ${target}`:'';
  if(connected)return <ConnectionSuccess message={action?'SSH authentication successful.':editing?'Connection settings saved successfully.':'SSH connection successful.'} onDone={()=>{pendingConnection.current=null;onConnected(connected)}}/>;
  const submit=async (e:React.FormEvent<HTMLFormElement>)=>{
@@ -62,7 +74,7 @@ export function SSHLogin({target,host='',action,connection,editing=false,mode='s
    if(openImmediately){onConnected(r);return;}
    pendingConnection.current=r;setConnected(r);
   }catch(e:any){
-   if(e.body?.fingerprint)setFingerprint(e.body.fingerprint);
+   if(e.body?.fingerprint){setFingerprint('');setRetry(v=>v+1);}
    if(canOpenConsoleAfterSSHFailure(e))setOfferConsole(true);
    setError(e.message);
   }finally{setBusy(false);}
@@ -83,7 +95,16 @@ export function SSHLogin({target,host='',action,connection,editing=false,mode='s
   {useKey?<><label>Key passphrase (optional)<PasswordInput name="keyPassphrase" autoComplete="off" disabled={!secure||busy}/></label>
    <p className="muted">{secure?'Use the private key that matches a public key authorized on this host. The controller uses it for this connection only.':'Open i-Clusters over HTTPS to use an SSH private key.'}</p></>:
    !action&&<label className="ssh-save"><input name="save" type="checkbox" checked={saveConnection} onChange={e=>setSaveConnection(e.target.checked)}/> Save password</label>}
-  {!useKey&&!action&&!forgotten&&connection?.expiresAt&&<p className="muted">Saved password expires {new Date(connection.expiresAt).toLocaleString()}.</p>}{!useKey&&!action&&!forgotten&&connection?.hasPassword&&<button type="button" className="btn secondary" aria-busy={busy} disabled={busy} onClick={async()=>{setBusy(true);try{await api('/ssh/connections',{method:'DELETE',body:JSON.stringify({target,mode})});setSaveConnection(false);setForgotten(true);window.dispatchEvent(new Event('iclusters-settings'))}catch(e:any){setError(e.message)}finally{setBusy(false)}}}>Forget saved connection</button>}{<p className="cluster-wide muted ssh-host-status" role="status">{checking?'Checking SSH host identity automatically…':!fingerprint?'SSH host verification is required before continuing.':'SSH host key checked automatically.'}{!fingerprint&&!checking&&<button type="button" className="btn secondary small" disabled={busy} onClick={()=>setRetry(v=>v+1)}>Retry SSH verification</button>}</p>}{error&&<p className="error" role="alert" aria-live="assertive">{error}</p>}<div className="ssh-dialog-footer">{offerConsole&&onOpenConsole&&<button type="button" className="btn secondary" disabled={busy} onClick={onOpenConsole}>Open Proxmox Console</button>}<button type="submit" className="btn primary" aria-busy={!!(busy||checking)} disabled={busy||checking||!fingerprint||(useKey&&!secure)}>{busy?'Authenticating...':action?'Confirm':editing?'Save changes':'Connect'}</button></div></form>;
+  {!useKey&&!action&&!forgotten&&connection?.expiresAt&&<p className="muted">Saved password expires {new Date(connection.expiresAt).toLocaleString()}.</p>}{!useKey&&!action&&!forgotten&&connection?.hasPassword&&<button type="button" className="btn secondary" aria-busy={busy} disabled={busy} onClick={async()=>{setBusy(true);try{await api('/ssh/connections',{method:'DELETE',body:JSON.stringify({target,mode})});setSaveConnection(false);setForgotten(true);window.dispatchEvent(new Event('iclusters-settings'))}catch(e:any){setError(e.message)}finally{setBusy(false)}}}>Forget saved connection</button>}{<div className="cluster-wide muted ssh-host-status"><span role="status">{checking?'Checking SSH host identity automatically…':!fingerprint?'SSH host verification is required before continuing.':'SSH host key checked automatically.'}</span>{!fingerprint&&!checking&&currentConflict?.canReplace&&!reviewing&&<button type="button" className="btn primary small" disabled={busy} onClick={()=>setReviewing(true)}>Revoke SSH verification</button>}
+  {currentConflict&&!currentConflict.canReplace&&<span>Ask the owner to verify the replacement SSH key in Connection Settings.</span>}
+  {reviewing&&currentConflict&&<div className="ssh-trust-review">
+   <p>Confirm the new SHA256 fingerprint from the trusted console for {currentConflict.host} on port {currentConflict.port}. The old verification stays active until the replacement matches.</p>
+   <label>Replacement fingerprint<input value={verifiedKey} onInput={e=>setVerifiedKey(e.currentTarget.value)} onChange={e=>setVerifiedKey(e.target.value)} autoComplete="off" spellCheck={false}/></label>
+   <button type="button" className="btn primary" disabled={busy||!secure||!/^SHA256:[A-Za-z0-9+/]{43}$/.test(verifiedKey.trim())} onClick={replaceTrust}>Verify and replace</button>
+   <button type="button" className="btn secondary" disabled={busy} onClick={()=>{setReviewing(false);setVerifiedKey('')}}>Cancel</button>
+   {!secure&&<p>Open i-Clusters over HTTPS to replace SSH verification.</p>}
+  </div>}
+  {!fingerprint&&!checking&&!currentConflict&&<button type="button" className="btn secondary small" disabled={busy} onClick={()=>setRetry(v=>v+1)}>Retry SSH verification</button>}</div>}{error&&<p className="error" role="alert" aria-live="assertive">{error}</p>}<div className="ssh-dialog-footer">{offerConsole&&onOpenConsole&&<button type="button" className="btn secondary" disabled={busy} onClick={onOpenConsole}>Open Proxmox Console</button>}<button type="submit" className="btn primary" aria-busy={!!(busy||checking)} disabled={busy||checking||!fingerprint||(useKey&&!secure)}>{busy?'Authenticating...':action?'Confirm':editing?'Save changes':'Connect'}</button></div></form>;
 }
 
 const TerminalView=lazy(()=>import('./SSHTerminal'));

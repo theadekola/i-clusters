@@ -114,16 +114,22 @@ try{
  });
 
  await test('Shell discovers a guest SSH address from Proxmox runtime interfaces alone',async()=>{
+  guests=[{node:'pve1',vmid:100,type:'qemu'},{node:'pve1',vmid:210,type:'lxc'}];
   const previous=calls.length;
   const headers={'x-test-role':'admin','x-iclusters-docker-host':'unavailable-fixture'};
   for(const [kind,id,host] of [['vm',100,'192.0.2.100'],['lxc',210,'192.0.2.210']]){
    const response=await fetch(base+`/proxmox/${kind}/pve1/${id}/details?view=ssh`,{headers});
    assert.equal(response.status,200);
-   assert.deepEqual(await response.json(),{host});
+   assert.deepEqual(await response.json(),{host,addresses:[host],runtime:true});
   }
+  const misplaced=await fetch(base+'/proxmox/vm/pve2/100/details?view=ssh',{headers});
+  assert.equal(misplaced.status,403);
   assert.deepEqual(calls.slice(previous).map(r=>r.url),[
+   '/api2/json/cluster/resources',
    '/api2/json/nodes/pve1/qemu/100/agent/network-get-interfaces',
-   '/api2/json/nodes/pve1/lxc/210/interfaces'
+   '/api2/json/cluster/resources',
+   '/api2/json/nodes/pve1/lxc/210/interfaces',
+   '/api2/json/cluster/resources'
   ]);
  });
 
