@@ -4324,6 +4324,7 @@
   "Retry Notifications": "Retry Notifications",
   "Retry Rule Readings": "Retry Rule Readings",
   "Retry SSH fingerprint": "Retry SSH fingerprint",
+  "Retry SSH verification": "Retry SSH verification",
   "Retry activity": "Retry activity",
   "Retry and replace conflicting or partial files": "Retry and replace conflicting or partial files",
   "Retry authorized.": "Retry authorized.",

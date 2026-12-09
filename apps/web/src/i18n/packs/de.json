@@ -4324,6 +4324,7 @@
   "Retry Notifications": "Benachrichtigungen erneut ausprobieren",
   "Retry Rule Readings": "Regelwerte wiederholen",
   "Retry SSH fingerprint": "Fingerabdrücke von SSH erneut testen",
+  "Retry SSH verification": "Überprüfung erneut testen SSH",
   "Retry activity": "Wiederholungsaktivität",
   "Retry and replace conflicting or partial files": "Widersprüchliche oder teilweise Dateien erneut und ersetzen",
   "Retry authorized.": "Retry genehmigt.",
