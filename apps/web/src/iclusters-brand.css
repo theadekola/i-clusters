@@ -71,3 +71,7 @@
 :root[data-appearance] .login-page .login-card input:not([type=checkbox]):not([type=range]),:root[data-appearance] .login-page .login-card>.btn.primary{border-radius:11px}
 
 .login-page .login-remember input{flex-shrink:0}
+
+/* Product identity only: the white artwork stays white in every palette. */
+.iclusters-product-logo{background:#fff;border-radius:22%;object-fit:contain;box-sizing:border-box;box-shadow:0 1px 5px #10234425}
+.brand .brand-icon img,.login-page .login-logo img{filter:none}

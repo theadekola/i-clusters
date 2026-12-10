@@ -47,7 +47,7 @@ if [[ $snapshotter == native ]]; then
   guest sh -c 'umask 077; printf "%s\n" "$1" > /etc/docker/daemon.json' sh \
     '{"features":{"containerd-snapshotter":true},"storage-driver":"native"}'
 fi
-guest env DEBIAN_FRONTEND=noninteractive bash /root/install.sh </dev/null
+guest env DEBIAN_FRONTEND=noninteractive bash /root/install.sh --development </dev/null
 guest git -C /opt/i-clusters rev-parse HEAD | grep -Fx "$(git rev-parse HEAD)"
 guest grep -Fx 'URIs: https://download.docker.com/linux/debian' /etc/apt/sources.list.d/docker.sources
 guest docker compose version
