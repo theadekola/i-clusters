@@ -24,6 +24,7 @@ class StableRelease(unittest.TestCase):
             calls.append(args)
             if args[0] == "remote": return "https://github.com/theadekola/i-clusters.git"
             if args[:2] == ("show", "HEAD:package.json"): return json.dumps({"version":"1.0.0"})
+            if args[0] == "ls-remote": return "b"*40 + "\\trefs/tags/" + tag
             if args[0] == "rev-parse": return "b"*40
             if args[0] == "show": return json.dumps({"version":source})
             if args[0] == "merge-base" and not ancestry: raise subprocess.CalledProcessError(1, args)

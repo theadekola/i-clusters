@@ -49,7 +49,7 @@ def candidate(install=False):
         return None
     # Private tracking ref avoids changing local tags; a moved tag fails closed.
     ref = "refs/iclusters/releases/" + tag
-    git("fetch", "--quiet", "--no-tags", "origin", "refs/heads/stable:refs/remotes/origin/stable", "refs/tags/" + tag + ":" + ref)
+    observed = git("ls-remote", "--refs", "--exit-code", "origin", "refs/tags/" + tag).split()\n    if len(observed) != 2 or not SHA.fullmatch(observed[0]) or observed[1] != "refs/tags/" + tag:\n        raise ValueError("Invalid remote release tag")\n    previous = git("for-each-ref", "--format=%(objectname)", ref)\n    if previous and previous != observed[0]:\n        raise ValueError("Previously observed release tag has moved")\n    git("fetch", "--quiet", "--no-tags", "origin", "refs/heads/stable:refs/remotes/origin/stable", "refs/tags/" + tag + ":" + ref)\n    if git("rev-parse", ref) != observed[0]:\n        raise ValueError("Release tag changed during fetch")
     revision = git("rev-parse", ref + "^{commit}")
     if not SHA.fullmatch(revision):
         raise ValueError("Invalid release revision")

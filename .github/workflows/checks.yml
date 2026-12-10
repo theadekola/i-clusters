@@ -268,11 +268,12 @@ jobs:
           notes="docs/releases/$tag.md"
           test -s "$notes"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; its tag and assets were not changed."
-            exit 0
+            echo "Release $tag already exists (including drafts); inspect manually without overwriting."
+            exit 1
           fi
           git archive --format=tar.gz --prefix="iclusters-$version/" "$GITHUB_SHA" > "artifacts/evidence/iclusters-$version.tar.gz"
           (cd artifacts/evidence && find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           node deployment/release-notes.mjs "$notes" "$GITHUB_REPOSITORY" "$tag" /tmp/iclusters-release-notes.md
           if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Existing tag requires maintainer investigation.'; exit 1; fi
-          gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md --latest
+          gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md --draft
+          gh release edit "$tag" --draft=false --latest
