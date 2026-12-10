@@ -8,8 +8,8 @@ sed -e "s|/opt/i-clusters|$temporary/repo|g" -e "s|/var/lib/iclusters-updater|$t
 cat > "$temporary/bin/git" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  config) echo development;;
-  symbolic-ref) exit 0;;
+  config) if [[ "${*: -1}" == branch.staging.merge ]]; then echo refs/heads/staging; else echo development; fi;;
+  symbolic-ref) if [[ -e "$FIXTURE/pinned" ]]; then exit 1; fi; echo staging;;
   merge-base) exit 0;;
   fetch) grep -q '"state":"checking"' "$FIXTURE/status/update-status.json" || exit 1; if [[ -e "$FIXTURE/retain" ]]; then grep -q '"available":true' "$FIXTURE/status/update-status.json" || exit 1; fi; [[ ! -e "$FIXTURE/fail-fetch" ]]; exit $?;;
   log) printf '%s\n' 'Merge pull request #151 from branch' 'Fix "SSH" popup' 'Fix "SSH" popup' 'Improve update review';;
@@ -39,6 +39,7 @@ python3 - "$temporary/status/update-status.json" <<'PYTHON'
 import json, sys
 status = json.load(open(sys.argv[1]))
 assert status['changes'] == ['Fix "SSH" popup', 'Improve update review']
+assert status['channel'] == 'development' and status['sourceBranch'] == 'staging' and status['pinned'] is False
 PYTHON
 touch "$temporary/retain"
 bash "$temporary/worker"
@@ -77,4 +78,12 @@ PYTHON
 echo '{}' > "$temporary/repo/runtime/update-request.json"
 bash "$temporary/worker"
 grep -q '"state":"failed"' "$temporary/status/update-status.json"
+touch "$temporary/pinned"
+bash "$temporary/worker"
+python3 - "$temporary/status/update-status.json" <<'PYTHON'
+import json,sys
+status=json.load(open(sys.argv[1]))
+assert status['pinned'] is True and status['sourceBranch'] is None and not status['available']
+assert status['current']==status['latest']
+PYTHON
 echo 'Updater availability, approved revision and failure handling passed.'

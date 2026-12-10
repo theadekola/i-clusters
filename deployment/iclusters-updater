@@ -10,6 +10,15 @@ channel=$(git config --local --get iclusters.releaseChannel || true)
 channel=${channel:-stable}
 [[ $channel == stable || $channel == development ]] || { echo 'Invalid release channel' >&2; exit 1; }
 latest_version=''
+source_branch=''
+pinned=false
+local_branch=$(git symbolic-ref --quiet --short HEAD || true)
+if [[ -z "$local_branch" ]]; then
+  pinned=true
+elif [[ "$channel" == development ]]; then
+  upstream_ref=$(git config --local --get "branch.$local_branch.merge" || true)
+  if [[ "$upstream_ref" == refs/heads/* ]]; then source_branch=${upstream_ref#refs/heads/}; fi
+fi
 current=$(git rev-parse HEAD)
 latest=$current
 available=false
@@ -21,9 +30,9 @@ message='Up to date.'
 prior_latest=$(python3 -c 'import json,re; s=json.load(open("/var/lib/iclusters-updater/update-status.json")); v=s.get("latest", ""); print(v if s.get("available") and re.fullmatch(r"[a-fA-F0-9]{7,40}", v) else "")' 2>/dev/null || true)
 if [[ $channel == development && -n $prior_latest && $prior_latest != "$current" ]]; then latest=$prior_latest; available=true; fi
 write_status() {
-  python3 - "$current" "$latest" "$available" "$state" "$message" "$check_id" "$progress_stage" "$progress_percent" "$channel" "$latest_version" > /var/lib/iclusters-updater/update-status.json.tmp <<'PYTHON'
+  python3 - "$current" "$latest" "$available" "$state" "$message" "$check_id" "$progress_stage" "$progress_percent" "$channel" "$latest_version" "$source_branch" "$pinned" > /var/lib/iclusters-updater/update-status.json.tmp <<'PYTHON'
 import datetime, json, re, subprocess, sys
-current, latest, available, state, message, check_id, stage, percent, channel, latest_version = sys.argv[1:]
+current, latest, available, state, message, check_id, stage, percent, channel, latest_version, source_branch, pinned = sys.argv[1:]
 changes = []
 if current != latest:
     try:
@@ -34,12 +43,13 @@ if current != latest:
             changes = list(dict.fromkeys(line.strip()[:500] for line in result.stdout.splitlines() if line.strip() and not re.match(r'^(merge\b|pull request\b)', line.strip(), re.I)))[:20]
     except (OSError, subprocess.TimeoutExpired):
         pass
-json.dump(dict(channel=channel, latestVersion=latest_version or None, current=current, latest=latest, available=available == 'true', state=state, message=message, checkedAt=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), checkId=check_id, changes=changes, progress=dict(stage=stage or message, percent=int(percent), updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())), sys.stdout, separators=(',', ':'))
+json.dump(dict(channel=channel, sourceBranch=source_branch or None, pinned=pinned == 'true', latestVersion=latest_version or None, current=current, latest=latest, available=available == 'true', state=state, message=message, checkedAt=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), checkId=check_id, changes=changes, progress=dict(stage=stage or message, percent=int(percent), updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())), sys.stdout, separators=(',', ':'))
 PYTHON
   mv /var/lib/iclusters-updater/update-status.json.tmp /var/lib/iclusters-updater/update-status.json
 }
 trap 'rm -f runtime/update-request.json; state=failed; progress_stage="Update failed; inspect updater logs"; message="Update failed. Run sudo journalctl -u iclusters-updater -n 100 on the controller."; write_status' ERR
-if ! git symbolic-ref --quiet HEAD >/dev/null; then
+if [[ "$pinned" == true ]]; then
+  latest=$current; available=false
   message='Pinned release: update manually on the controller.'
   rm -f runtime/update-request.json
   write_status
