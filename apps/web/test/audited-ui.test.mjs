@@ -941,13 +941,16 @@ test('Collapsed navigation retains accessible names and hover labels',async()=>{
  }finally{await page.close();}
 });
 test('About identifies the source release and links its verification to the recorded run',async()=>{
- const page=await mounted('components/AboutSettings.tsx',{data:{system:{version:'1.0.0',revision:'abcdef123456'}},owner:false,search:''},async()=>({}));try{
-  assert.ok(page.container.textContent.includes('Source release'));
+ const page=await mounted('components/AboutSettings.tsx',{data:{system:{version:'1.0.0',revision:'abcdef123456',updatePinned:true,updateChannel:'development'}},owner:false,search:''},async()=>({}));try{
+  assert.ok(page.container.textContent.includes('Release channelSource release'));
+  assert.ok(page.container.textContent.includes('Update sourcePinned revision'));
   const evidence=page.container.querySelector('a[href="https://github.com/theadekola/i-clusters/commit/abcdef123456/checks"]');
   assert.match(evidence.textContent,/Installed revision checks/);
   assert.match(evidence.textContent,/abcdef123456/);
   assert.ok(page.container.textContent.includes('Not embedded in this build'));
   await page.render({data:{system:{version:'1.0.0'}},owner:false,search:''});
+  assert.ok(page.container.textContent.includes('Release channelNot reported'));
+  assert.ok(page.container.textContent.includes('Update sourceNot reported'));
   assert.ok(page.container.querySelector('a[href="https://github.com/theadekola/i-clusters/actions/workflows/checks.yml"]')?.textContent.includes('Release verification history'));
   assert.equal(page.container.querySelector('a[href*="/commit/"]'),null);
  }finally{await page.close();}

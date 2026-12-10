@@ -77,7 +77,7 @@ import {taskInventory,stopTask} from './tasks.js';
 import {discovered,discoveredContainerCount} from './discovery.js';
 import {storageInventory,storageDetails,createStorage,storageSummary,storageConfiguration} from './storage.js';
 import {networkInventory,networkDetails,networkWrite,networkDnsInventory,networkDnsWrite,networkFirewall} from './network.js';
-import { updates } from './updates.js';
+import { updates, releaseConfiguration } from './updates.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -819,7 +819,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
  action('put','/notifications/preferences','owner','notification.preferences',req=>{const previous=get().notificationPreferences||{};const preferences={...previous,...validateNotificationPreferences(req.body,previous)};mutate(s=>s.notificationPreferences=preferences);return preferences;});
  action('post','/notifications/test','owner','notification.test',req=>notificationService.test(required(req.body.channel,'Channel')));
  read('/security',()=>({authenticationRequired:true,roles:Object.keys(roles),twoFactor:true,accessTokenLifetime:process.env.JWT_EXPIRES_IN||'15m',refreshTokenLifetime:process.env.JWT_REFRESH_EXPIRES_IN||'7d',rememberedSessionLifetime:'10d',loginRequests:apiPolicy.loginRequests,loginWindowMs:apiPolicy.loginWindowMs,password:{minimumCharacters:12,maximumBytes:72,complexityRequired:false},sessionManagement:true,apiKeys:true,networkManagement:false}));
- read('/settings',async req=>{const snapshot=await sampleView(req);return {refreshing:!!snapshot.refreshing,system:{hostname:os.hostname(),platform:os.platform(),release:os.release(),runtime:process.version,architecture:os.arch(),operatingSystem:os.type(),serverTime:new Date().toISOString(),uptime:Math.floor(process.uptime()),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,...buildInfo},settings:get().settings,policy:apiPolicy,integrations:snapshot.services,capabilities:{twoFactor:true,notifications:'in-app and nine configurable notification delivery channels',monitoring:'API polling',truenas:'JSON-RPC API 25.04+; method compatibility depends on version'}};});
+ read('/settings',async req=>{const snapshot=await sampleView(req);return {refreshing:!!snapshot.refreshing,system:{hostname:os.hostname(),platform:os.platform(),release:os.release(),runtime:process.version,architecture:os.arch(),operatingSystem:os.type(),serverTime:new Date().toISOString(),uptime:Math.floor(process.uptime()),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,...buildInfo,...releaseConfiguration(updates.status())},settings:get().settings,policy:apiPolicy,integrations:snapshot.services,capabilities:{twoFactor:true,notifications:'in-app and nine configurable notification delivery channels',monitoring:'API polling',truenas:'JSON-RPC API 25.04+; method compatibility depends on version'}};});
 
  action('put','/settings','admin','settings.update',async req=>{
    const settings={siteName:required(req.body.siteName,'Site name'),description:String(req.body.description||'').slice(0,500),refresh:integer(req.body.refresh,'Refresh interval',15,300)};
