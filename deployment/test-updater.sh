@@ -8,6 +8,7 @@ sed -e "s|/opt/i-clusters|$temporary/repo|g" -e "s|/var/lib/iclusters-updater|$t
 cat > "$temporary/bin/git" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
+  config) echo development;;
   symbolic-ref) exit 0;;
   merge-base) exit 0;;
   fetch) grep -q '"state":"checking"' "$FIXTURE/status/update-status.json" || exit 1; if [[ -e "$FIXTURE/retain" ]]; then grep -q '"available":true' "$FIXTURE/status/update-status.json" || exit 1; fi; [[ ! -e "$FIXTURE/fail-fetch" ]]; exit $?;;

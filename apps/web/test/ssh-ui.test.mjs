@@ -675,3 +675,12 @@ test('SFTP retries only unfinished deletions and refreshes the directory after e
   assert.deepEqual(writes,['/first.txt','/second.txt','/second.txt']);
  }finally{await page.close()}
 });
+
+ test('stable release opens review once and never installs without approval',async()=>{
+  const page=await updateFixture(false);try{
+   page.status({available:true,channel:'development',current:'old',latest:'dev'});await page.poll();assert.equal(page.container.querySelector('[role=dialog]'),null);
+   page.status({available:true,channel:'stable',latestVersion:'1.0.1',latest:'stable',state:'ready'});await page.poll();let dialog=page.container.querySelector('[role=dialog]');assert.ok(dialog);assert.match(dialog.textContent,/1\.0\.1/);assert.equal(page.posts(),0);
+   await page.click([...dialog.querySelectorAll('button')].find(b=>b.textContent==='Remind me later'));assert.equal(page.container.querySelector('[role=dialog]'),null);await page.poll();assert.equal(page.container.querySelector('[role=dialog]'),null);assert.equal(page.posts(),0);
+   page.status({latestVersion:'1.0.2',latest:'new-stable'});await page.poll();assert.ok(page.container.querySelector('[role=dialog]'));assert.equal(page.posts(),0);
+  }finally{await page.close()}
+ });
