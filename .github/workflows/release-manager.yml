@@ -1,0 +1,98 @@
+name: i-Clusters Release Manager
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare a version or request public stable publication
+        type: choice
+        options: [prepare, publish]
+        default: prepare
+      release_type:
+        description: Automatic version increment for preparation
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      approved_revision:
+        description: Exact 40-character locally accepted stable revision (publication only)
+        type: string
+        required: false
+      confirm_publication:
+        description: Request public publication (still requires production approval)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: iclusters-release-manager
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: inputs.operation == 'prepare' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare and validate version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          set -euo pipefail
+          git fetch origin --tags
+          test "$(git rev-parse origin/develop)" = "$GITHUB_SHA"
+          test -z "$(git ls-remote --heads origin 'refs/heads/release/prepare-v*')"
+          node --test deployment/release-manager.test.mjs
+          version=$(node deployment/release-manager.mjs prepare "$RELEASE_TYPE")
+          node deployment/check-release.mjs
+          branch="release/prepare-v$version"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add package.json apps/api/package.json apps/web/package.json apps/api/package-lock.json apps/web/package-lock.json CHANGELOG.md "docs/releases/v$version.md"
+          git commit -m "Prepare i-Clusters v$version"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          printf '### Prepared v%s\n\n[Open release preparation pull request](https://github.com/%s/compare/develop...%s?expand=1)\n\nReview the generated notes and run required checks. No release was published.\n' "$version" "$GITHUB_REPOSITORY" "$branch" >> "$GITHUB_STEP_SUMMARY"
+      - name: Optionally create preparation PR with scoped maintainer token
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MANAGER_TOKEN }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo 'Open the pull request using the link in the run summary; no additional token is required.'
+            exit 0
+          fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$BRANCH" --title "Prepare i-Clusters v$VERSION" --body "Automatically numbered stable candidate. Review release notes and CI, then promote for local acceptance. Publication is separate."
+  publish:
+    if: inputs.operation == 'publish' && github.ref == 'refs/heads/stable' && inputs.confirm_publication
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch protected publication for the accepted revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_REVISION: ${{ inputs.approved_revision }}
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED_REVISION" =~ ^[a-f0-9]{40}$ && "$APPROVED_REVISION" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/stable" --jq .object.sha)" = "$APPROVED_REVISION"
+          gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref stable -f publish_version=auto -f publish_revision="$APPROVED_REVISION"
+          printf 'Publication requested for %s. Review the application and installer checks run and approve the production environment only after acceptance evidence is ready.\n' "$APPROVED_REVISION" >> "$GITHUB_STEP_SUMMARY"
+  invalid-request:
+    if: (inputs.operation == 'prepare' && github.ref != 'refs/heads/develop') || (inputs.operation == 'publish' && (github.ref != 'refs/heads/stable' || !inputs.confirm_publication))
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Choose develop for preparation or stable with explicit confirmation for publication.'; exit 1
