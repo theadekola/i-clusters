@@ -5,7 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       publish_version:
-        description: "Exact stable version to publish (empty runs tests only)"
+        description: "auto reads prepared stable version; exact version also accepted; empty tests only"
+        required: false
+        type: string
+        default: ""
+      publish_revision:
+        description: "Exact accepted stable commit SHA (required for publication)"
         required: false
         type: string
         default: ""
@@ -27,6 +32,7 @@ jobs:
           bash -n apps/api/src/agent-assets/install-docker-agent.sh
           python3 apps/api/test/node-agent-python.test.py
           node deployment/check-release.mjs
+          node --test deployment/release-manager.test.mjs
           node --check deployment/check-docker-crash-recovery.mjs
           if node deployment/acceptance-gate.mjs docs/acceptance-record.example.json > /dev/null; then
             echo "An unreviewed acceptance template must not pass."
@@ -240,11 +246,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_VERSION: ${{ inputs.publish_version }}
+          EXPECTED_REVISION: ${{ inputs.publish_revision }}
           ACCEPTANCE_JSON: ${{ secrets.RELEASE_ACCEPTANCE_JSON }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $version == "$EXPECTED_VERSION" ]]
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$EXPECTED_VERSION" == auto || "$version" == "$EXPECTED_VERSION" ]]
+          [[ "$EXPECTED_REVISION" =~ ^[a-f0-9]{40}$ && "$EXPECTED_REVISION" == "$GITHUB_SHA" ]]
+          export EXPECTED_VERSION="$version"
           test -n "$ACCEPTANCE_JSON"
           umask 077
           record=$(mktemp)
@@ -264,6 +274,9 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a reviewed stable semantic version.'; exit 1; }
+          git fetch origin --tags
+          node deployment/release-manager.mjs verify
+          test "$(git ls-remote origin refs/heads/stable | cut -f1)" = "$GITHUB_SHA"
           tag="v$version"
           notes="docs/releases/$tag.md"
           test -s "$notes"
@@ -276,4 +289,4 @@ jobs:
           node deployment/release-notes.mjs "$notes" "$GITHUB_REPOSITORY" "$tag" /tmp/iclusters-release-notes.md
           if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Existing tag requires maintainer investigation.'; exit 1; fi
           gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md --draft
-          gh release edit "$tag" --draft=false --latest
+          gh release edit "$tag" --draft=false --prerelease=false --latest
