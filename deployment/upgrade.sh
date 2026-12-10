@@ -11,8 +11,23 @@ exec 9>"${ICLUSTERS_MAINTENANCE_LOCK:-/run/lock/iclusters-maintenance.lock}"
 flock -n 9 || { echo 'Controller maintenance is already running.' >&2; exit 1; }
 [[ ! -e runtime/maintenance.json ]] || { echo 'Inspect the existing maintenance operation before retrying.' >&2; exit 1; }
 approved=${1:-}
-if [[ $# -gt 0 ]]; then
- [[ $# == 1 && $approved =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor HEAD "$approved" && git merge-base --is-ancestor "$approved" '@{upstream}' || { echo 'The requested update is outside the tracked release history.' >&2; exit 1; }
+channel=$(git config --local --get iclusters.releaseChannel || true)
+channel=${channel:-stable}
+if [[ $channel == stable ]]; then
+ target=$(python3 deployment/stable-release.py)
+ if [[ -z $target ]]; then
+   [[ $# == 0 ]] || { echo 'The reviewed release is no longer available.' >&2; exit 1; }
+   echo 'No newer published stable release.'; exit 0
+ fi
+ read -r release_version release_revision <<< "$target"
+ [[ $# == 0 || ( $# == 1 && $approved == "$release_revision" ) ]] || { echo 'Review the current published release before updating.' >&2; exit 1; }
+ approved=$release_revision
+elif [[ $channel == development ]]; then
+ if [[ $# -gt 0 ]]; then
+   [[ $# == 1 && $approved =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor HEAD "$approved" && git merge-base --is-ancestor "$approved" '@{upstream}' || { echo 'The requested update is outside the tracked development history.' >&2; exit 1; }
+ fi
+else
+ echo 'Invalid release channel.' >&2; exit 1
 fi
 umask 077
 # Publish confirmed stage milestones to the existing updater status file.

@@ -4,15 +4,16 @@ umask 077
 fail() { echo "Error: $*" >&2; exit 1; }
 usage() {
   echo 'Install i-Clusters on an Ubuntu server/VM or a Debian 12/13 Proxmox LXC container.'
-  echo 'Usage: sudo bash install.sh [--repo https://github.com/OWNER/REPO.git] [--ref BRANCH_OR_TAG] [--url https://SERVER-IP] [--port 6003] [--https-port 6002] [--trusted-hostname HOST [--cloudflare-token-file FILE] [--cloudflare-dns]]'
+  echo 'Usage: sudo bash install.sh [--repo https://github.com/OWNER/REPO.git] [--ref BRANCH_OR_TAG] [--development] [--url https://SERVER-IP] [--port 6003] [--https-port 6002] [--trusted-hostname HOST [--cloudflare-token-file FILE] [--cloudflare-dns]]'
 }
-repo='https://github.com/theadekola/i-clusters.git' ref='' url='' web_port=6003 https_port=6002 trusted_host='' cloudflare_token_file='' cloudflare_dns=false
+repo='https://github.com/theadekola/i-clusters.git' ref='' url='' web_port=6003 https_port=6002 trusted_host='' cloudflare_token_file='' cloudflare_dns=false development=false
 while (($#)); do
   case "$1" in
     --repo|--ref|--url|--port|--https-port|--trusted-hostname|--cloudflare-token-file)
       (($# >= 2)) || fail "Missing value for $1"
       case "$1" in --repo) repo=$2;; --ref) ref=$2;; --url) url=$2;; --port) web_port=$2;; --https-port) https_port=$2;; --trusted-hostname) trusted_host=$2;; --cloudflare-token-file) cloudflare_token_file=$2;; esac
       shift 2;;
+    --development) development=true; shift;;
     --cloudflare-dns) cloudflare_dns=true; shift;;
     -h|--help) usage; exit 0;;
     *) usage; fail "Unknown option: $1";;
@@ -25,6 +26,7 @@ for selected_port in "$web_port" "$https_port"; do
 done
 [[ $web_port != "$https_port" ]] || fail 'HTTP and HTTPS ports must differ.'
 [[ -z $ref || $ref != -* ]] || fail 'Invalid Git ref.'
+[[ $development == false || -z $ref ]] || fail '--development cannot be combined with --ref.'
 [[ $EUID == 0 ]] || fail 'Run the installer as root in the controller guest, or use sudo.'
 if command -v pveversion >/dev/null || [[ -e /etc/pve/local ]]; then
   fail 'This is a Proxmox VE host. Run install.sh inside the dedicated controller VM or CT.'
@@ -162,9 +164,34 @@ fi
 install -d -m 0755 /opt
 stage=$(mktemp -d /opt/iclusters-install.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
-git clone -- "$repo" "$stage/source"
-if [[ -n $ref ]]; then git -C "$stage/source" checkout --detach "$ref"; fi
-cd "$stage/source"
+if [[ $development == false && -z $ref ]]; then
+  # Resolve the published release before running any code from the cloned source.
+  tag=$(python3 - "$repo" <<'PYRELEASE'
+import json,re,sys,urllib.request
+match=re.fullmatch(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?",sys.argv[1])
+if not match: raise SystemExit("Invalid repository")
+request=urllib.request.Request("https://api.github.com/repos/"+"/".join(match.groups())+"/releases/latest",headers={"Accept":"application/vnd.github+json","User-Agent":"i-Clusters-installer"})
+with urllib.request.urlopen(request,timeout=20) as response: data=json.load(response)
+tag=data.get("tag_name","")
+if data.get("draft") is not False or data.get("prerelease") is not False or not data.get("published_at") or not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)",tag):
+    raise SystemExit("No published stable release")
+print(tag)
+PYRELEASE
+  ) || fail 'No verified stable release is available. Development installations require --development.'
+  git clone --no-tags --branch stable -- "$repo" "$stage/source"
+  cd "$stage/source"
+  git fetch --no-tags origin "refs/tags/$tag:refs/iclusters/releases/$tag"
+  revision=$(git rev-parse "refs/iclusters/releases/$tag^{commit}")
+  git merge-base --is-ancestor "$revision" HEAD || fail 'Published release is not in stable history.'
+  git show "$revision:package.json" | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] == sys.argv[1]' "${tag#v}" || fail 'Release version mismatch.'
+  git switch -c iclusters-stable "$revision"
+  git config --local iclusters.releaseChannel stable
+else
+  git clone -- "$repo" "$stage/source"
+  if [[ -n $ref ]]; then git -C "$stage/source" checkout --detach "$ref"; fi
+  if [[ $development == true ]]; then git -C "$stage/source" config --local iclusters.releaseChannel development; fi
+  cd "$stage/source"
+fi
 [[ -f docker-compose.yml && -f deployment/iclusters && -f deployment/i-clusters.service && -f .env.example ]] || fail 'Repository does not contain the i-Clusters installation files.'
 if [[ -n $trusted_host && ! -f deployment/trusted-https.py ]]; then
   fail 'The selected revision does not support --trusted-hostname.'

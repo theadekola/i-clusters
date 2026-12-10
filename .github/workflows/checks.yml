@@ -1,5 +1,14 @@
 name: Application and installer checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_version:
+        description: "Exact stable version to publish (empty runs tests only)"
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -26,6 +35,7 @@ jobs:
           bash -n install.sh
           bash -n deployment/iclusters-updater
           bash -n deployment/setup-updater.sh
+          python3 deployment/test-stable-release.py
           bash deployment/test-updater.sh
           bash -n deployment/iclusters
           bash -n deployment/upgrade.sh deployment/controller-backup.sh deployment/controller-restore.sh deployment/check-controller-recovery.sh
@@ -208,12 +218,16 @@ jobs:
         run: bash deployment/test-debian-lxc.sh "${{ matrix.debian }}" "${{ matrix.snapshotter }}"
 
   release:
-    needs: checks
-    # Publication paused until final fixes and acceptance testing are complete.
-    if: ${{ false }}
+    needs: [checks, debian-lxc]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/stable' && inputs.publish_version != '' }}
+    environment: production
+    concurrency:
+      group: stable-release-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -222,12 +236,34 @@ jobs:
         with:
           name: release-evidence
           path: artifacts/evidence
+      - name: Validate the exact staged revision and private acceptance evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_VERSION: ${{ inputs.publish_version }}
+          ACCEPTANCE_JSON: ${{ secrets.RELEASE_ACCEPTANCE_JSON }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $version == "$EXPECTED_VERSION" ]]
+          test -n "$ACCEPTANCE_JSON"
+          umask 077
+          record=$(mktemp)
+          trap 'rm -f "$record"' EXIT
+          printf '%s' "$ACCEPTANCE_JSON" > "$record"
+          node deployment/acceptance-gate.mjs "$record" > /dev/null
+          node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.revision!==process.env.GITHUB_SHA||r.version!==process.env.EXPECTED_VERSION||r.scope!=="dedicated-controller-production")process.exit(1)' "$record"
+          git fetch --quiet origin refs/heads/stable:refs/remotes/origin/stable refs/heads/staging:refs/remotes/origin/staging
+          [[ $(git rev-parse origin/stable) == "$GITHUB_SHA" ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/staging
+          for workflow in windows-certificate-checks.yml monitoring-catalogue.yml; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=completed&per_page=100" --jq '.workflow_runs[0].conclusion' | grep -Fx success
+          done
       - name: Publish the reviewed version once
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo 'Use a reviewed semantic version or release candidate.'; exit 1; }
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a reviewed stable semantic version.'; exit 1; }
           tag="v$version"
           notes="docs/releases/$tag.md"
           test -s "$notes"
@@ -238,6 +274,5 @@ jobs:
           git archive --format=tar.gz --prefix="iclusters-$version/" "$GITHUB_SHA" > "artifacts/evidence/iclusters-$version.tar.gz"
           (cd artifacts/evidence && find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           node deployment/release-notes.mjs "$notes" "$GITHUB_REPOSITORY" "$tag" /tmp/iclusters-release-notes.md
-          release_flags=()
-          if [[ $version == *-rc.* ]]; then release_flags+=(--prerelease); fi
-          gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md "${release_flags[@]}"
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Existing tag requires maintainer investigation.'; exit 1; fi
+          gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md --latest

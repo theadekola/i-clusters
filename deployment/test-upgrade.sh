@@ -7,7 +7,7 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/bin"
 cat > "$stage/bin/git" <<'MOCK'
 #!/usr/bin/env bash
-case "$1" in status) :;; symbolic-ref) echo refs/heads/main;; rev-parse) echo original;; pull) exit 19;; reset) echo git-reset >> "$LOG";; *) exit 90;; esac
+case "$1" in config) echo development;; status) :;; symbolic-ref) echo refs/heads/main;; rev-parse) echo original;; pull) exit 19;; reset) echo git-reset >> "$LOG";; *) exit 90;; esac
 MOCK
 cat > "$stage/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
