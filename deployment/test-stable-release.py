@@ -42,7 +42,7 @@ class StableRelease(unittest.TestCase):
         with git, api:
             self.assertEqual(release.candidate(), ("1.0.1","b"*40))
         self.assertIn(("merge-base","--is-ancestor","HEAD","b"*40),calls)
-        self.assertIn(("merge-base","--is-ancestor","b"*40","refs/remotes/origin/stable"),calls)
+        self.assertIn(("merge-base","--is-ancestor","b"*40,"refs/remotes/origin/stable"),calls)
 
     def test_bad_version_or_history_fails(self):
         for source,ancestry in (("1.0.2",True),("1.0.1",False)):
