@@ -1,11 +1,5 @@
 name: Monitoring language catalogue verification
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'apps/web/src/**'
-      - 'apps/api/src/**'
-      - '.github/workflows/monitoring-catalogue.yml'
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
