@@ -1,6 +1,5 @@
 # i-Clusters documentation
 
-Developed by **The Adekola Team** · Current source release: **1.0.0**.
 
 | Need | Guide |
 | --- | --- |
