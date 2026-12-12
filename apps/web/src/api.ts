@@ -63,7 +63,18 @@ export async function api<T = any>(path: string, options: RequestInit & {cluster
   if(path==='/auth/me'||/^\/users\/[^/]+\/permissions$/.test(path))headers['X-IClusters-Profile']=clusterProfile||clusterId;
   if(!Object.hasOwn(headers,'content-type'))headers['Content-Type']='application/json';
   const host=localStorage.getItem(clusterStorageKey('iclusters_docker_host'));if(host&&!Object.hasOwn(headers,'x-iclusters-docker-host')&&(/^\/(?:docker|actions\/docker)(?:\/|\?|$)|^\/(?:storage|network)(?:\?|$)/.test(path)))headers['X-IClusters-Docker-Host']=host;
-  const token=getAccessToken(); if(token) headers.Authorization=`Bearer ${token}`;
+  let token=getAccessToken();
+  // Renew before a terminal write can race the end of its access token.
+  // The shared lock also coordinates refreshes with dashboard requests.
+  if(token&&path.startsWith('/ssh/session/')){
+   let expires=0;
+   try{expires=Number(JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp)*1000;}catch{}
+   if(expires&&expires<=Date.now()+45000&&await waitForRequest(refreshAccessToken(token),options.signal)){
+    renewedSession(token);
+    token=getAccessToken();
+   }
+  }
+  if(token) headers.Authorization=`Bearer ${token}`;
   if(confirmation) headers['X-IClusters-Confirm']=confirmation;
   const deadline=options.method==='POST'&&/^\/ssh\/session\/[^/]+$/.test(path)?10000:/^\/proxmox\/storage-file-upload\//.test(path)?7200000:/^\/storage\/datasets\/(?:guest-(?:layout|expand)|edit)(?:\?|$)/.test(path)?300000:/^\/operations\/[^/]+\/tools$/.test(path)?390000:path.startsWith('/auth/')?30000:/^\/(?:node-agents\/guest\/(?:agent|bootstrap|setup)|docker\/image\/(?:pull|build))(?:[/?]|$)/.test(path)?1020000:undefined;
   const readResponse=async(res:Response)=>({res,body:rawResponse&&res.ok?undefined:await res.json().catch(()=>({}))});

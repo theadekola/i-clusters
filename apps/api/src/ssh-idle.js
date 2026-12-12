@@ -8,6 +8,9 @@ export function shellExpired(session,now=Date.now()){
  if(session.mode==='sftp'){
   return now>=session.expiresAt || (session.credentialsExpireAt!=null && now>=session.credentialsExpireAt) || now-session.touched>60000;
  }
+ // A lost browser cannot deliver a visible event. Bound abandoned sessions
+ // separately from visible inactivity so they cannot block upgrades forever.
+ if(session.lastContact!=null&&now-session.lastContact>=SHELL_IDLE_MS&&session.hiddenAt!=null)return true;
  return session.hiddenAt==null&&now-session.touched>=SHELL_IDLE_MS;
 }
 export function updateShellPresence(session,presence,now=Date.now()){

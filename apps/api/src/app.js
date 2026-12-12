@@ -54,12 +54,12 @@ import {createReadCache} from './read-cache.js';
 import {accountPermissionRoutes} from './account-permissions.js';
 import {canManageGuest,permits,permittedInventory} from './permission-policy.js';
 import {resolveActionApproval} from './action-approval.js';
-import {updateShellPresence} from './ssh-idle.js';
-import {streamShellOutput} from './ssh-stream.js';
+import {brokerEnabled,brokerCall} from './shell-broker-client.js';
+import {shellAction} from './shell-transport.js';
 import {flag,creationOptions,registerCreation,readCreationStatus,completeCreationHa} from './guest-create-options.js';
 import {bootstrapGuest} from './guest-bootstrap.js';
 import {targetSSHHost,assertGuestPlacement} from './ssh-target.js';
-import {sessionOS,openGuestUpdate,closeSessionAccess,writeShellInput,openShellOwner,actionTarget,consumeGrant,connectSSH,shellSession,closeShell,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
+import {localSession,activeShellCount,closeSessionAccess,openShellOwner,actionTarget,consumeGrant,connectSSH,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
 import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup,measurementRetention,pruneMeasurementBackups} from './measurement-history.js';
@@ -111,12 +111,15 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.use(helmet());app.use(cors({origin:(process.env.WEB_ORIGIN||'http://localhost').split(',')}));app.use(express.json({limit:apiPolicy.jsonBodyBytes}));
  const generalLimiter=rateLimit({windowMs:60000,limit:apiPolicy.requestsPerMinute,standardHeaders:true,legacyHeaders:false,skip:req=>{if(req.path!=='/api/node-agent/poll')return false;try{req.nodeAgent=authenticateAgent(req.headers.authorization?.replace(/^Bearer /,''));return true;}catch{return false;}}});
  const shellLimiter=rateLimit({windowMs:60000,limit:apiPolicy.shellRequestsPerMinute,standardHeaders:true,legacyHeaders:false,keyGenerator:req=>req.shellTrafficOwner});
- app.use((req,res,next)=>{
+ app.use(async(req,res,next)=>{
   const transport=req.method==='POST'&&/^\/api\/ssh\/session\/([a-f0-9-]{36})$/.exec(req.path);
-  const owner=transport&&openShellOwner(transport[1]);
-  if(owner&&req.headers.authorization?.startsWith('Bearer ')){
-   try{req.shellTrafficOwner=verifyAccessToken(req.headers.authorization.slice(7)).sub;}catch{/* Invalid credentials use the normal IP limit. */}
-   if(req.shellTrafficOwner===owner)return shellLimiter(req,res,next);
+  if(transport&&req.headers.authorization?.startsWith('Bearer ')){
+   try{
+    const {sub,sid}=verifyAccessToken(req.headers.authorization.slice(7));
+    const id=transport[1];
+    const owns=brokerEnabled()&&!localSession(id)?(await brokerCall('owns',sub,sid,{id})).owns:openShellOwner(id)===sub;
+    if(owns){req.shellTrafficOwner=sub;return shellLimiter(req,res,next);}
+   }catch{/* Invalid credentials and unreachable workers use the normal limit. */}
   }
   return generalLimiter(req,res,next);
  });
@@ -247,9 +250,16 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.post('/api/node-agents/pairing/status',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json(pairingStatus(req.body.code));});
  app.delete('/api/node-agents/:id',authorize('owner'),async(req,res)=>{revokeAgent(req.params.id);await audit(req,'node-agent.revoke',req.params.id,{},'success');res.json({ok:true});});
 
- app.get('/api/updates',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json(updates.status());});
+ const activeConnections=async()=>activeShellCount()+(brokerEnabled()?(await brokerCall('count')).count:0);
+ app.get('/api/updates',authorize('owner'),async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const status=updates.status();
+  if(status.available)status.activeConnections=await activeConnections();
+  res.json(status);
+ });
  app.post('/api/updates/check',authorize('owner'),(req,res)=>res.status(202).json(updates.check()));
- app.post('/api/updates',authorize('owner'),async(req,res)=>{const result=updates.request(req.body?.revision);await audit(req,'software.update','iclusters',{revision:result.revision},'queued');res.status(202).json(result);});
+ app.post('/api/updates',authorize('owner'),async(req,res)=>{if(await activeConnections())return res.status(409).json({error:'Close active SSH and SFTP sessions before installing this update.'});
+  const result=updates.request(req.body?.revision);await audit(req,'software.update','iclusters',{revision:result.revision},'queued');res.status(202).json(result);});
 
  app.get('/api/connections/health',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');if(forceRead(req))void monitor.sample(true).catch(()=>{});const snapshot=await monitor.sample();res.json(connectionHealth({snapshot,cluster:publicCluster(clusterConfig()),direct:publicDocker(),nodes:agentNodes(),refreshing:!!monitor.isRefreshing?.(),configurations:Object.fromEntries(['truenas'].map(id=>{const c=configuration.resolve(id);return [id,{source:configuration.publicConfig(id).source,endpoint:c.TRUENAS_URL||null}]}))}));});
  app.get('/api/connections/proxmox/guests',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');res.json(await guestConnectionReader(req.query.refresh==='1'||req.headers['x-iclusters-refresh']==='1'));});
@@ -350,6 +360,8 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    throw e;}res.status(400).json({error:'Host verification unavailable'});}catch(e){res.status(e.status||400).json({error:e.message,...(e.code==='ssh_connection_unavailable'?{code:e.code}:{})});}});
  app.post('/api/ssh/connect',authorize('operator'),async(req,res)=>{
   try{
+   const updateStatus=updates.status();
+   if(req.body.mode!=='authorize'&&(updateStatus.pending||updateStatus.state==='updating'))throw httpError('An update is queued. Reconnect after installation.',409);
    if(req.body.privateKey!==undefined&&!req.secure)throw httpError('Open i-Clusters over HTTPS to use an SSH private key.',400);
    if(req.body.mode==='authorize'){
     const approval=await resolveActionApproval(req.body.path,req.body.body,req.body.method,{dockerHost:req.body.dockerHost,query:pve});
@@ -367,13 +379,24 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
   }
  });
  app.post('/api/ssh/sftp/:id',authorize('admin'),async(req,res)=>{try{res.json(await sftpOperation(req.params.id,req.user.sub,req.body));}catch(e){res.status(e.status||422).json({error:e.message});}});
- app.get('/api/ssh/session/:id/os',authorize('admin'),async(req,res)=>{try{res.set('Cache-Control','no-store').json({id:await sessionOS(req.params.id,req.user.sub)});}catch(e){res.status(e.status||422).json({error:e.message});}});
- app.post('/api/ssh/session/:id/guest-update',authorize('admin'),async(req,res)=>{try{res.json(await openGuestUpdate(req.params.id,req.user.sub,req.user.sid,target=>targetSSHHost(target,pve)));}catch(e){res.status(e.status||422).json({error:e.message});}});
- app.get('/api/ssh/session/:id/output',authorize('admin'),(req,res)=>{const s=shellSession(req.params.id,req.user.sub);if(s.mode!=='shell')return res.status(400).json({error:'Not a shell session'});if(!s.closed&&s.hiddenAt==null)s.touched=Date.now();streamShellOutput(req,res,s);});
- app.get('/api/ssh/session/:id',authorize('admin'),(req,res)=>{const s=shellSession(req.params.id,req.user.sub);if(s.mode!=='shell')return res.status(400).json({error:'Not a shell session'});if(s.releaseOutput)return res.status(409).json({error:'Shell output is already streaming'});const output=s.output;s.output='';res.json({output,closed:s.closed});});
- app.post('/api/ssh/session/:id',authorize('admin'),(req,res)=>{const s=shellSession(req.params.id,req.user.sub);if(s.mode!=='shell')return res.status(400).json({error:'Not a shell session'});if(req.body.presence)updateShellPresence(s,req.body.presence);if(typeof req.body.input==='string'&&req.body.input.length)s.touched=Date.now();writeShellInput(s,req.body.input);if(Number.isInteger(req.body.cols)&&Number.isInteger(req.body.rows))s.stream.setWindow(Math.min(100,Math.max(10,req.body.rows)),Math.min(300,Math.max(20,req.body.cols)),0,0);res.json({ok:true});});
-
- app.delete('/api/ssh/session/:id',authorize('admin'),(req,res)=>{closeShell(req.params.id,req.user.sub);res.json({ok:true});});
+ const terminalRoute=action=>async(req,res)=>{
+  const {id}=req.params,{sub,sid}=req.user;
+  const dispatch=brokerEnabled()&&!localSession(id)?brokerCall:shellAction;
+  const params={id,body:req.body,cursor:req.get('x-iclusters-output-cursor')};
+  if(action==='guest-update'){
+   const {target}=await dispatch('target',sub,sid,{id});
+   params.host=await targetSSHHost(target,pve);
+  }
+  res.set('Cache-Control','no-store');
+  const result=await dispatch(action,sub,sid,params,action==='output'?res:undefined);
+  if(result)res.json(result);
+ };
+ app.get('/api/ssh/session/:id/os',authorize('admin'),terminalRoute('os'));
+ app.post('/api/ssh/session/:id/guest-update',authorize('admin'),terminalRoute('guest-update'));
+ app.get('/api/ssh/session/:id/output',authorize('admin'),terminalRoute('output'));
+ app.get('/api/ssh/session/:id',authorize('admin'),terminalRoute('read'));
+ app.post('/api/ssh/session/:id',authorize('admin'),terminalRoute('write'));
+ app.delete('/api/ssh/session/:id',authorize('admin'),terminalRoute('close'));
  const confirmation=(label,body)=>`${label} ${crypto.createHash('sha256').update(JSON.stringify(body||{})).digest('hex').slice(0,8)}`;
  const action=(method,path,role,label,handler,sensitive=false)=>app[method](`/api${path}`,authorize(role),async(req,res)=>{
    const resource=(Object.values(req.params).join('/')||path)+((req.params.provider==='docker'||path.startsWith('/docker/'))?` [${selectedAgentHost()||'direct-engine'}]`:'');

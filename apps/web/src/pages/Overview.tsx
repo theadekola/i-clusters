@@ -32,9 +32,9 @@ function serviceLocation(row:any){
 }
 export default function Overview(){
  const session=useApi<any>('/auth/me',null);const operator=['operator','admin','owner'].includes(session.data?.user?.role);
- const {data:dashboard,error,loading,refresh}=useApi<any>('/dashboard',null);
+ const {data:dashboard,error,loading,refresh,lastSuccess}=useApi<any>('/dashboard',null);
  const {current:profile,error:profileError}=useClusterProfiles();
- const data=error?{}:dashboard??{};
+ const data=dashboard??{};
  const {data:backup,error:backupError,loading:backupLoading,refresh:refreshBackups}=useApi<any>('/backups',null);
  const attention=useApi<any>('/header-notifications',null,10000);
  const navigate=useNavigate();const [overviewQuery,setOverviewQuery]=useSearchParams();
@@ -70,7 +70,7 @@ export default function Overview(){
  const has=(name:string)=>visible.includes(name);
  return <div className="overview-v2">
  <div className="overview-toolbar"><div><h1><PageIcon name="dashboard" className="page-title-icon"/>Overview</h1><p>{!dashboard?<ReportLoading message="Loading infrastructure"/>:<><span className={`status-dot ${!resourcesFresh||providerOffline||offlineNodes||attention.error||attentionCount||backupError||backupErrors.length||configured!==reachable?'warning':''}`}/>{providerOffline?<>{'Proxmox Cluster'} · {'Offline'}</>:!resourcesFresh?'Unknown':attention.error?'Alert status unavailable':attentionCount?`${attentionCount} item(s) need attention`:backupError||backupErrors.length?'Backup inventory needs attention':configured===0?'Connect a cluster to discover infrastructure':offlineNodes?'Needs attention':configured===reachable?'Connected infrastructure responding':data.services.some((s:any)=>s.status==='error')?'Connection failed':data.services.some((s:any)=>s.status==='pending')?'Refreshing':'Limited access'}</>}</p></div><div className="overview-controls"><select disabled={!dashboard} aria-label="Select node" value={node} onChange={e=>setNode(e.target.value)}><option value="">All Nodes</option>{(data.nodes||[]).map((n:any)=><option key={n.name}>{n.name}</option>)}</select><div className="action-row"><button className="btn primary" onClick={()=>setCustomize(true)}><Plus size={15}/>Add Widget</button><RefreshButton className="icon-btn" aria-label="Refresh live measurements" aria-busy={loading||refreshing} disabled={loading||refreshing} onClick={forceRefresh}><RefreshCw size={16}/></RefreshButton></div></div></div>
- {(error||failure||attention.error)&&<p className="login-error" role="alert">{error||failure||attention.error}</p>}
+ {(error||failure||attention.error)&&<p className="login-error" role="alert">{error&&dashboard&&lastSuccess&&<>Showing last known data from {new Date(lastSuccess).toLocaleTimeString()}. </>}{error||failure||attention.error}</p>}
  {session.data?.user?.role==='owner'&&data.services?.length===0&&<Card className="overview-connect-prompt"><h3>Connect your infrastructure</h3><p>Add a Proxmox node or Docker host to start discovering resources.</p><Link className="btn primary" to="/settings?tab=Connections&setup=choose">Add Your First Connection</Link></Card>}
  <div className="overview-stats metric-grid">{[
   {label:'Total Servers',value:inventoryKnown?nodes.length:missingInventory,detail:inventoryKnown?`${online} Online`:inventoryLoading?'':'Inventory incomplete or unavailable',icon:Server,path:inventoryLink('Nodes')},
