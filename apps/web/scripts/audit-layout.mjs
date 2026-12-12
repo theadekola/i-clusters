@@ -46,10 +46,11 @@ function fixture(path){
  }
 
  if(path==='/tasks')return {truenas:[],proxmox:[{upid:'fixture',node:'node01',type:'qmstart',id:101,starttime:Math.floor(Date.now()/1000),status:'OK'}],providerInventory:{proxmox:{complete:true},truenas:{configured:false}}};
+ if(path==='/monitoring/temperatures/alerts')return {enabled:false,system:85,drive:65,overrides:[]};
  if(path==='/monitoring/temperatures'||path==='/operations/power'){
   const time=Date.parse(now);
   const series=(path==='/operations/power'?['power']:['system','drive']).map((kind,index)=>({kind,id:kind,label:index?'SSD 1':'CPU package',latest:42+index,minimum:40,maximum:45,lastSeen:time,points:[{time:time-180000,value:41,minimum:40,maximum:42},{time:time-120000,value:null,minimum:null,maximum:null},{time:time-60000,value:42+index,minimum:41,maximum:45}]}));
-  return {enabled:true,host:'thermal-node',hosts:[{id:'thermal-node',name:'Fixture host',online:true,version:11}],sensors:series,series,generatedAt:now};
+  return {enabled:true,host:'thermal-node',hosts:[{id:'thermal-node',name:'Fixture host',online:true,version:11}],sensors:[...series,...Array.from({length:32},(_,i)=>({id:String(i).padStart(64,"0"),kind:"system",label:"Core "+i,latest:null}))],series,generatedAt:now};
  }
  if(path==='/monitoring/performance')return {sources:[{id:'cluster',type:'cluster',name:'Cluster overview'}],selected:{id:'cluster',type:'cluster',name:'Cluster overview'},series:process.env.LAYOUT_CHART_HISTORY==='empty'?[]:sample.metrics.map(m=>({time:Date.parse(m.time),cpu:m.cpu,memoryPercent:m.memory})),pools:[]};
  if(path==='/dashboard'&&process.env.LAYOUT_CHART_HISTORY)return {...sample,metrics:process.env.LAYOUT_CHART_HISTORY==='empty'?[]:sample.metrics.slice(-1)};
@@ -147,7 +148,7 @@ for(const [page,tabs] of Object.entries({
  storage:['Configuration','Disks','Datasets / Volumes','Snapshots','Shares'],
  network:['Interfaces','Devices','Routing','DNS','Docker Networks'],
  backups:['Backup Archives','Restore Points','Schedules','Retention Policies','Destinations','Reports'],
- monitoring:['Performance Reports','Network Traffic','Backup Trends','Temperatures','Provider Jobs','Hardware & Diagnostics'],
+ monitoring:['Performance Reports','Network Traffic','Backup Trends','Temperatures'],
  alerts:['Alert History','Alert Rules'],users:['Audit Logs'],
  settings:['General','Connections','Integrations','Appearance','About']
 }))for(const tab of tabs)routes.push(`/${page}?tab=${encodeURIComponent(tab)}`);
@@ -507,10 +508,20 @@ try{
     assert.equal(await toolbar.getByRole('button',{name:'Fullscreen terminal',exact:true}).count(),1);
    }
    if(process.env.LAYOUT_CHECK_CHARTS==='1'&&route==='/monitoring?tab=Temperatures'){
-    const reports=page.locator('.thermal-reports');
-    await reports.getByText('CPU package',{exact:true}).waitFor({state:'attached'});
-    assert.equal(await reports.locator('.performance-charts .card').count(),2);
+    const reports=page.locator('.thermal-reports').first();
+    await reports.getByText('CPU package',{exact:true}).first().waitFor({state:'attached'});
+    assert.equal(await reports.locator('.performance-charts:not(.thermal-summary) .card').count(),2);
     await reports.locator('.recharts-area circle').first().waitFor({state:'attached'});
+    for(const name of ['Temperature alerts','Hardware & Diagnostics','Proxmox Tasks']){
+     const action=page.getByRole('button',{name:copy(name),exact:true});
+     await action.click({timeout:5000});
+     const popup=page.getByRole('dialog',{name:copy(name),exact:true});
+     await popup.waitFor({timeout:5000});
+     assert.ok(await popup.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.offsetHeight<=innerHeight),name);
+     if(name==='Temperature alerts')assert.ok(await popup.locator('.temperature-limits').evaluate(el=>el.scrollHeight>el.clientHeight));
+     await page.keyboard.press('Escape');
+     await popup.waitFor({state:'detached',timeout:3000});
+    }
     const downloadWait=page.waitForEvent('download');
     await reports.getByRole('button',{name:copy('Export CSV')}).click();
     const file=await downloadWait;
