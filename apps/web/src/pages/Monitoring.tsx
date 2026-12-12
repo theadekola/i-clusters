@@ -63,9 +63,9 @@ function TemperaturePage({role,navigation}:{role?:string;navigation:React.ReactN
   <header className="temperature-heading">
    <h1>Temperature Reports</h1>
    <div className="temperature-actions">
-    {role==='owner'&&<button className="btn primary" aria-haspopup="dialog" onClick={()=>show('alerts')}><Bell size={16}/><span>Temperature alerts</span></button>}
-    {hardware&&<button className="btn primary" aria-haspopup="dialog" onClick={()=>show('hardware')}><Cpu size={16}/><span>Hardware & Diagnostics</span></button>}
-    <button className="btn primary" aria-haspopup="dialog" onClick={()=>show('tasks')}><ListChecks size={16}/><span>Proxmox Tasks</span></button>
+    {role==='owner'&&<button className="btn primary" title="Temperature alerts" aria-haspopup="dialog" onClick={()=>show('alerts')}><Bell size={16}/><span>Temperature alerts</span></button>}
+    {hardware&&<button className="btn primary" title="Hardware & Diagnostics" aria-haspopup="dialog" onClick={()=>show('hardware')}><Cpu size={16}/><span>Hardware & Diagnostics</span></button>}
+    <button className="btn primary" title="Proxmox Tasks" aria-haspopup="dialog" onClick={()=>show('tasks')}><ListChecks size={16}/><span>Proxmox Tasks</span></button>
    </div>
   </header>
   {navigation}
