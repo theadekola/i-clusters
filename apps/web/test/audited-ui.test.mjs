@@ -927,8 +927,8 @@ test('Monitoring places its summary before navigation and keeps diagnostics rest
   const actions=page.container.querySelector('.monitoring-actions');assert.ok(actions);
   const tabs=page.container.querySelector('nav[aria-label="Monitoring"]'),summary=page.container.querySelector('.monitor-stats');
   assert.ok(actions.compareDocumentPosition(summary)&4);assert.ok(summary.compareDocumentPosition(tabs)&4);
-  assert.ok(tabs.querySelector('a[href="/monitoring?tab=Provider%20Jobs"]'));
-  assert.equal(Boolean(tabs.querySelector('a[href="/monitoring?tab=Hardware%20%26%20Diagnostics"]')),role==='owner');
+  assert.equal(tabs.querySelectorAll('a').length,5);
+  assert.doesNotMatch(tabs.textContent,/Provider Jobs|Hardware & Diagnostics/);
   assert.ok([...tabs.querySelectorAll('a')].some(a=>a.textContent==='Temperatures'));assert.ok(button(actions,'Customize'));assert.ok(actions.querySelector('[aria-label="Refresh monitoring"]'));
   assert.equal(page.container.querySelector('.page-header>div:first-child a'),null);
  }finally{await page.close();}}
@@ -1118,4 +1118,37 @@ test('changed SSH key requires explicit replacement and a fresh fingerprint chec
   assert.equal(replaced,true);assert.equal(probes,2);
   assert.equal(button(page.container,'Connect').disabled,false);
  }finally{await page.close();}
+});
+
+test('Temperature reports combine jobs and power with role-aware dialogs',async()=>{
+ for(const role of ['owner','admin','viewer']){
+  const calls=[],base=monitoringRedesignApi(monitoringRedesignFixture(),role,calls);
+  const page=await mounted('pages/Monitoring.tsx',{},async(p,init)=>{
+   if(p==='/monitoring/temperatures/alerts')return {enabled:false,system:85,drive:65};
+   if(p.startsWith('/monitoring/temperatures?'))return {enabled:true,hosts:[],sensors:[],series:[]};
+   return base(p,init);
+  });
+  try{
+   const root=page.container,doc=page.dom.window.document;
+   await page.click(root.querySelector('a[href="/monitoring?tab=Temperatures"]'));
+   assert.match(root.textContent,/TrueNAS Jobs/);
+   assert.equal(root.textContent.includes('Node power'),role!=='viewer');
+   assert.equal(calls.some(c=>c.p.startsWith('/operations/power')),role!=='viewer');
+   assert.equal(doc.querySelector('.temperature-limits'),null);
+   for(const [label,allowed,selector] of [
+    ['Temperature alerts',role==='owner','.temperature-limits'],
+    ['Hardware & Diagnostics',role!=='viewer','.operational-panel'],
+    ['Proxmox Tasks',true,'.proxmox-task-report']
+   ]){
+    const trigger=button(root,label);
+    assert.equal(!!trigger,allowed,label);
+    if(!allowed)continue;
+    await page.click(trigger);
+    const dialog=doc.querySelector('[role=dialog]');
+    assert.ok(dialog?.querySelector(selector),label);
+    await page.click(dialog.querySelector('[aria-label="Close dialog"]'));
+    assert.equal(doc.querySelector('[role=dialog]'),null);
+   }
+  }finally{await page.close()}
+ }
 });
