@@ -1,5 +1,7 @@
+import {appendShellOutput} from './ssh-stream.js';
 import {guestUpdateCommand,assertGuestUpdateSession,completedGuestUpdate} from './guest-package-update.js';
-import {sshKeyFingerprint,verifySSHHostKey} from './ssh-host-trust.js';
+import {brokerCall,brokerEnabled} from './shell-broker-client.js';
+import {sshKeyFingerprint,verifySSHHostKey,existingSSHHostPins,trustSSHHost} from './ssh-host-trust.js';
 import {passwordAuthentication,parseSSHPrivateKey,sshAuthentication,sshAuthenticationMessages,lxcRootLoginMessage} from './ssh-password.js';
 import {approvalTargetForPath,resolveActionApproval} from './action-approval.js';
 export {approvalTargetForPath} from './action-approval.js';
@@ -31,7 +33,7 @@ export async function verifyApprovalPrivilege(client,password){
  if(typeof password!=='string'||password.length>2048||/[\r\n]/.test(password))throw failure('Enter a valid fresh SSH and sudo password');
  if(await probe("/usr/bin/sudo -k -S -p '' -- /usr/bin/id -u",password+'\n')!=='0')throw failure('Protected actions require root or verified sudo access on this target',403);
 }
-export async function connectSSH(input,user,sessionId){
+export async function connectSSH(input,user,sessionId,verifyKey=verifySSHHostKey){
  const mode=input.mode==='sftp'?'sftp':'shell';
  let retained;
  const useKey=input.privateKey!==undefined;
@@ -54,8 +56,25 @@ export async function connectSSH(input,user,sessionId){
  const key=useKey?parseSSHPrivateKey(input):undefined;
  if(!key&&(typeof input.password!=='string'||!input.password))throw failure('SSH username and password are required');
 
- const client=new Client();
  const shell=mode==='shell'&&input.mode!=='authorize';
+ const saveConnection=()=>{
+  if(input.save===false)deleteSavedSSH(user,input.target,mode);
+  if(input.save===true&&(mode==='sftp'||!retained))retained=saveSSH(user,input.target,mode,{host:input.host,port,username:input.username,password:input.password,fingerprint:input.fingerprint},retained);
+ };
+ if(shell&&input.fingerprint&&brokerEnabled()){
+  const {host,target,username,password,privateKey,keyPassphrase,fingerprint}=input;
+  // Enrolment happens through the existing fingerprint probe. Never send a
+  // credential to the broker on the strength of a client-supplied pin alone.
+  if(!existingSSHHostPins(host,port).includes(fingerprint))throw failure('Verify the target SSH host fingerprint before connecting',409);
+  trustSSHHost(host,port,fingerprint);
+  const result=await brokerCall('open',user,sessionId,{host,target,port,username,password,privateKey,keyPassphrase,fingerprint});
+  try{saveConnection();}catch(error){
+   await brokerCall('close',user,sessionId,{id:result.id}).catch(()=>{});
+   throw error;
+  }
+  return result;
+ }
+ const client=new Client();
  const authentication=shell?sshAuthentication(client,{username:input.username,password:input.password,key}):null;
  const authenticationError=()=>{
   const message=sshAuthenticationMessages[authentication?.reason()]||
@@ -79,7 +98,7 @@ export async function connectSSH(input,user,sessionId){
    host:input.host,port,username:input.username,...(authentication?.options||passwordAuthentication(client,input.password)),
    readyTimeout:12000,keepaliveInterval:10000,hostVerifier:key=>{
     fingerprint=sshKeyFingerprint(key);
-    return verifySSHHostKey(input,key);
+    return verifyKey(input,key);
    }
   });
  });
@@ -90,12 +109,9 @@ export async function connectSSH(input,user,sessionId){
  }
  if(retained?.expiresAt!=null&&retained.expiresAt<=Date.now()){client.end();throw failure('Saved credentials expired. Enter the SSH password again.',401);}
  let stream;try{stream=await new Promise((resolve,reject)=>input.mode==='sftp'?client.sftp((e,s)=>e?reject(e):resolve(s)):client.shell({term:'xterm-256color',cols:100,rows:28},(e,s)=>e?reject(e):resolve(s)));}catch(e){client.end();throw e;}
- try{
-  if(input.save===false)deleteSavedSSH(user,input.target,mode);
-  if(input.save===true&&(mode==='sftp'||!retained))retained=saveSSH(user,input.target,mode,{host:input.host,port,username:input.username,password:input.password,fingerprint:input.fingerprint},retained);
- }catch(error){client.end();throw error;}
+ try{saveConnection(); }catch(error){client.end();throw error;}
  const openedAt=Date.now();
- const id=crypto.randomUUID(),s={user,sessionId,target:input.target,host:input.host,expiresAt:shellDeadline(mode,openedAt),credentialsExpireAt:mode==='sftp'?retained?.expiresAt:undefined,client,stream,mode,output:'',touched:openedAt,closed:false};sessions.set(id,s);const decoder=new StringDecoder('utf8'),closed=()=>{if(s.closed)return;s.output=(s.output+decoder.end()).slice(-262144);s.closed=true;s.onOutput?.();};if(s.mode==='shell')stream.on('data',d=>{s.output=(s.output+decoder.write(d)).slice(-262144);s.onOutput?.();});stream.on('close',()=>{closed();client.end()});client.on('error',closed);client.on('close',closed);return {id,host:s.host};
+ const id=crypto.randomUUID(),s={user,sessionId,target:input.target,host:input.host,expiresAt:shellDeadline(mode,openedAt),credentialsExpireAt:mode==='sftp'?retained?.expiresAt:undefined,client,stream,mode,output:'',lastContact:openedAt,touched:openedAt,closed:false};sessions.set(id,s);const decoder=new StringDecoder('utf8'),closed=()=>{if(s.closed)return;s.closed=true;appendShellOutput(s,decoder.end());};if(s.mode==='shell')stream.on('data',d=>{appendShellOutput(s,decoder.write(d));});stream.on('error',()=>{closed();client.end()});stream.on('close',()=>{closed();client.end()});client.on('error',closed);client.on('close',closed);return {id,host:s.host};
 }
 export function sessionOS(id,user){
  const session=shellSession(id,user);
@@ -126,8 +142,8 @@ export async function openGuestUpdate(id,user,loginId,resolveHost){
   const stream=await new Promise((resolve,reject)=>parent.client.exec(guestUpdateCommand,{pty:{term:'xterm-256color',cols:100,rows:28}},(err,ch)=>err?reject(err):resolve(ch)));
   const childId=crypto.randomUUID(),decoder=new StringDecoder('utf8');
   // Releasing this tab must close only its channel, never the original terminal.
-  const child={user,sessionId:loginId,mode:'shell',updateChannel:true,client:{end:()=>stream.close()},stream,output:'',closed:false,touched:Date.now()};
-  const append=text=>{child.output=(child.output+text).slice(-262144);child.onOutput?.();};
+  const child={user,sessionId:loginId,mode:'shell',updateChannel:true,client:{end:()=>stream.close()},stream,output:'',closed:false,lastContact:Date.now(),touched:Date.now()};
+  const append=text=>appendShellOutput(child,text);
   let tail='';
   stream.on('data',chunk=>{const text=decoder.write(chunk);tail=(tail+text).slice(-512);append(text)});
   const finish=message=>{if(child.closed)return;child.closed=true;parent.updating=false;append(decoder.end()+message);};
@@ -137,6 +153,12 @@ export async function openGuestUpdate(id,user,loginId,resolveHost){
  }catch(error){parent.updating=false;throw error;}
 }
 // Used only to assign transport rate limits. The route still checks the current user and role.
+export const localSession=id=>sessions.has(id);
+export function activeShellCount(){
+ let count=0;
+ for(const session of sessions.values())if(!session.closed&&!shellExpired(session))count++;
+ return count;
+}
 export function openShellOwner(id){
  const session=sessions.get(id);
  return session?.mode==='shell'&&!session.closed&&!shellExpired(session)?session.user:undefined;
@@ -157,7 +179,7 @@ const timer=setInterval(()=>{
  try{purgeSavedSSH('shell');purgeSavedSSH('sftp')}catch{console.error('Saved SSH credential cleanup failed.')}
 
  for(const [id,s] of sessions){
-  if(shellExpired(s)){sessions.delete(id);endSession(s);continue}
+  if(shellExpired(s)||s.closed&&Date.now()-s.lastContact>60000){sessions.delete(id);endSession(s);continue}
   for(const [key,row] of s.uploads||[])if(!row.busy&&Date.now()-row.touched>60000){s.uploads.delete(key);void call(s.stream,'unlink',row.temp).catch(()=>{})}
  }
  for(const [id,g] of grants)if(g.expires<Date.now())grants.delete(id);
@@ -224,4 +246,6 @@ export function writeShellInput(session,input){
  if(typeof input==='string')session.stream.write(input);
 }
 
-export function closeSessionAccess(user,sessionId){for(const [id,s] of sessions)if(s.user===user&&(!sessionId||s.sessionId===sessionId)){sessions.delete(id);endSession(s)}for(const [id,g] of grants)if(g.user===user&&(!sessionId||g.sessionId===sessionId))grants.delete(id)}
+export function closeSessionAccess(user,sessionId){
+ if(brokerEnabled())void brokerCall('revoke',user,sessionId).catch(()=>console.error('Terminal service revocation interrupted.'));
+ for(const [id,s] of sessions)if(s.user===user&&(!sessionId||s.sessionId===sessionId)){sessions.delete(id);endSession(s)}for(const [id,g] of grants)if(g.user===user&&(!sessionId||g.sessionId===sessionId))grants.delete(id)}

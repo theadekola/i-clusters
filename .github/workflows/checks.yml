@@ -1,5 +1,19 @@
 name: Application and installer checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_version:
+        description: "auto reads prepared stable version; exact version also accepted; empty tests only"
+        required: false
+        type: string
+        default: ""
+      publish_revision:
+        description: "Exact accepted stable commit SHA (required for publication)"
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -18,6 +32,7 @@ jobs:
           bash -n apps/api/src/agent-assets/install-docker-agent.sh
           python3 apps/api/test/node-agent-python.test.py
           node deployment/check-release.mjs
+          node --test deployment/release-manager.test.mjs
           node --check deployment/check-docker-crash-recovery.mjs
           if node deployment/acceptance-gate.mjs docs/acceptance-record.example.json > /dev/null; then
             echo "An unreviewed acceptance template must not pass."
@@ -26,6 +41,7 @@ jobs:
           bash -n install.sh
           bash -n deployment/iclusters-updater
           bash -n deployment/setup-updater.sh
+          python3 deployment/test-stable-release.py
           bash deployment/test-updater.sh
           bash -n deployment/iclusters
           bash -n deployment/upgrade.sh deployment/controller-backup.sh deployment/controller-restore.sh deployment/check-controller-recovery.sh
@@ -134,11 +150,11 @@ jobs:
         run: |
           mkdir -p artifacts/evidence
           cp /tmp/iclusters-*-sbom.json /tmp/iclusters-caddy-build-info.txt artifacts/evidence/
-          for service in api web caddy postgres redis; do
+          for service in api web caddy postgres redis terminal; do
             image_id=$(docker compose images -q "$service" | head -1)
             docker image tag "$image_id" "iclusters-ci/$service:scan"
           done
-          mapfile -t images < <(for service in api web caddy postgres redis; do docker compose images -q "$service"; done)
+          mapfile -t images < <(for service in api web caddy postgres redis terminal; do docker compose images -q "$service"; done)
           docker image inspect --format '{{json .}}' "${images[@]}" | jq -s 'map({Id,RepoTags,RepoDigests,Architecture,Os,Created})' > artifacts/evidence/image-identities.json
       - name: Install scanner and record API image findings
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -153,7 +169,7 @@ jobs:
       - name: Scan all runtime images and gate fixable high severity findings
         run: |
           result=0
-          for service in api web caddy postgres redis; do
+          for service in api web caddy postgres redis terminal; do
             image="iclusters-ci/$service:scan"
             trivy image --scanners vuln --format json --output "artifacts/evidence/$service-vulnerabilities.json" --timeout 10m "$image" || result=1
             trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --timeout 10m "$image" || result=1
@@ -208,12 +224,16 @@ jobs:
         run: bash deployment/test-debian-lxc.sh "${{ matrix.debian }}" "${{ matrix.snapshotter }}"
 
   release:
-    needs: checks
-    # Publication paused until final fixes and acceptance testing are complete.
-    if: ${{ false }}
+    needs: [checks, debian-lxc]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/stable' && inputs.publish_version != '' }}
+    environment: production
+    concurrency:
+      group: stable-release-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -222,22 +242,51 @@ jobs:
         with:
           name: release-evidence
           path: artifacts/evidence
+      - name: Validate the exact staged revision and private acceptance evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_VERSION: ${{ inputs.publish_version }}
+          EXPECTED_REVISION: ${{ inputs.publish_revision }}
+          ACCEPTANCE_JSON: ${{ secrets.RELEASE_ACCEPTANCE_JSON }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$EXPECTED_VERSION" == auto || "$version" == "$EXPECTED_VERSION" ]]
+          [[ "$EXPECTED_REVISION" =~ ^[a-f0-9]{40}$ && "$EXPECTED_REVISION" == "$GITHUB_SHA" ]]
+          export EXPECTED_VERSION="$version"
+          test -n "$ACCEPTANCE_JSON"
+          umask 077
+          record=$(mktemp)
+          trap 'rm -f "$record"' EXIT
+          printf '%s' "$ACCEPTANCE_JSON" > "$record"
+          node deployment/acceptance-gate.mjs "$record" > /dev/null
+          node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.revision!==process.env.GITHUB_SHA||r.version!==process.env.EXPECTED_VERSION||r.scope!=="dedicated-controller-production")process.exit(1)' "$record"
+          git fetch --quiet origin refs/heads/stable:refs/remotes/origin/stable refs/heads/staging:refs/remotes/origin/staging
+          [[ $(git rev-parse origin/stable) == "$GITHUB_SHA" ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/staging
+          for workflow in windows-certificate-checks.yml monitoring-catalogue.yml; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=completed&per_page=100" --jq '.workflow_runs[0].conclusion' | grep -Fx success
+          done
       - name: Publish the reviewed version once
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo 'Use a reviewed semantic version or release candidate.'; exit 1; }
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a reviewed stable semantic version.'; exit 1; }
+          git fetch origin --tags
+          node deployment/release-manager.mjs verify
+          test "$(git ls-remote origin refs/heads/stable | cut -f1)" = "$GITHUB_SHA"
           tag="v$version"
           notes="docs/releases/$tag.md"
           test -s "$notes"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; its tag and assets were not changed."
-            exit 0
+            echo "Release $tag already exists (including drafts); inspect manually without overwriting."
+            exit 1
           fi
           git archive --format=tar.gz --prefix="iclusters-$version/" "$GITHUB_SHA" > "artifacts/evidence/iclusters-$version.tar.gz"
           (cd artifacts/evidence && find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           node deployment/release-notes.mjs "$notes" "$GITHUB_REPOSITORY" "$tag" /tmp/iclusters-release-notes.md
-          release_flags=()
-          if [[ $version == *-rc.* ]]; then release_flags+=(--prerelease); fi
-          gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md "${release_flags[@]}"
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Existing tag requires maintainer investigation.'; exit 1; fi
+          gh release create "$tag" artifacts/evidence/* --target "$GITHUB_SHA" --title "i-Clusters $version" --notes-file /tmp/iclusters-release-notes.md --draft
+          gh release edit "$tag" --draft=false --prerelease=false --latest

@@ -10,15 +10,15 @@ The [release notes](releases/v1.0.0.md) link to a passing check run. Each run re
 
 ## Installation channels and tagged releases
 
-The default installer and update service follow the configured branch, usually `main`. For a repeatable source checkout, use an existing tag or commit and record its revision. A detached checkout requires an explicit choice of the next revision before updating.
+The default installer and updater accept only the latest published non-prerelease GitHub Release with a matching semantic-version tag and source version, contained in the stable branch history. Ordinary main, develop and staging commits do not trigger stable notifications. Existing tracked installations default to stable after this migration is installed; a detached checkout remains pinned. Explicit development installation uses `--development` and follows the cloned branch; never use this option on customer controllers.
 
-[GitHub Releases](https://github.com/theadekola/i-clusters/releases) lists published tags and downloadable assets. Automatic tag publication is disabled. Publishing a tag is a separate maintainer action after reviewing the checks for the selected commit. The 3.x tags identify archived development builds that preceded the v1.0.0 source release.
+[GitHub Releases](https://github.com/theadekola/i-clusters/releases) lists published tags and downloadable assets. Publication is manual: use the [Release Manager](release-manager.md) on stable with the exact accepted revision. The application and installer workflow reads the prepared version automatically when publish_version is auto, or accepts the matching explicit version. The publication job requires passing application and LXC checks, successful Windows and catalogue runs for the same commit, a production environment, and a private reviewed RELEASE_ACCEPTANCE_JSON secret for the same source revision and version. Configure repository and environment protections before enabling publication. A secret record is a human attestation, not independent proof of testing. The 3.x tags identify archived development builds that preceded the v1.0.0 source release.
 
 Keep a verified encrypted off-host controller backup, preserve original encryption keys and finish active Docker operations before maintenance. The new upgrade rollback protects the consistent local controller state but does not reverse operations already submitted to providers or data migrations in their applications. See the [recovery guide](../deployment/SECURITY-AND-RECOVERY.md).
 
 ## Before a commercial release
 
-Select one source revision and verify the checks and scan reports for that revision. Record the installed revision in the acceptance record. The branch-based installer follows new commits by default. Give customers a reproducible installation reference and document how to update or roll back from that build.
+Select one source revision and verify the checks and scan reports for that revision. Record the installed revision in the acceptance record. The stable installer follows published versions only. Give customers a reproducible installation reference and document how to update or roll back from that build.
 
 | Release gate | Evidence to review |
 | --- | --- |
@@ -33,3 +33,11 @@ Record evidence privately using the procedure below. Publish the commercial offe
 ## Private acceptance evidence
 
 Release verification is recorded against the tested source revision. For each customer installation, use the [deployment acceptance procedure](commercial-acceptance.md) to record provider versions, guest restore results, physical-device and load tests, and the independent security review. The reviewer examines the evidence and signs off the installation.
+
+## Branch promotion and migration
+
+- Individual changes target develop. Promote develop to staging with a merge commit. Test the exact candidate on an isolated controller. Promote staging to main and stable preserving ancestry; stable must contain the tested revision, and publication checks must run on its exact commit. Prefer fast-forward promotion or merge the stable tip back into staging before approving a new acceptance record.
+- Protect develop, staging, main and stable from direct pushes, force pushes and deletions. Require all relevant CI jobs, and protect v* tags against updates/deletion. Configure production reviewers and grant tag creation only to the release publisher. Do not use squash merges between permanent branches.
+- Do not publish an initial stable version until the current installed main histories are reachable from it and the release version is incremented. The first migration is a deliberate reviewed update for legacy installations. Existing old updater binaries cannot be remotely made release-aware before they are upgraded. Freeze ordinary main merges until the migration is validated and deployed. Never reset a customer's checkout or database to force ancestry.
+- New stable installations require a published release and fail closed without one. The public installer URL must point to reviewed stable source after migration. A root operator can explicitly opt into the tracked development branch using local Git configuration; default is stable. The stable updater rechecks the exact published version immediately before install; a withdrawn or changed release requires review again.
+- Release integrity currently relies on GitHub HTTPS, protected tags and exact source checks; this is not cryptographic publisher signature verification. Retain existing controller recovery and backup procedures. Do not bypass CI or publish secrets in public artifacts.

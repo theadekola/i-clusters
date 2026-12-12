@@ -5,7 +5,7 @@ import { api } from './api';
 let interval=30000;
 export function configureRefresh(seconds:number){interval=Math.max(15,Math.min(300,seconds||30))*1000;window.dispatchEvent(new Event('iclusters-refresh'));}
 
-type Resource={path:string;clusterProfile:string;scope:string;data:any;hasData:boolean;error:string;loading:boolean;updated:number;created:number;generation:number;listeners:Set<()=>void>;pending?:Promise<void>;manualPending?:Promise<void>;forced?:boolean;controller?:AbortController};
+type Resource={lastSuccess?:number;retry?:number;path:string;clusterProfile:string;scope:string;data:any;hasData:boolean;error:string;loading:boolean;updated:number;created:number;generation:number;listeners:Set<()=>void>;pending?:Promise<void>;manualPending?:Promise<void>;forced?:boolean;controller?:AbortController};
 const resources=new Map<string,Resource>();
 let eventWindow:Window|undefined;
 const identity=()=>{const token=window.sessionStorage.getItem('iclusters_access_token')||window.localStorage.getItem('iclusters_access_token')||'';try{const claim=JSON.parse(window.atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(typeof claim.sub==='string')return JSON.stringify([claim.sub,claim.role,claim.sid,claim.ver]);}catch{}return token};
@@ -44,7 +44,7 @@ function load(entry:Resource,force=false,background=false):Promise<void>{
    do{
     const result=await api(entry.path,{clusterProfile:entry.clusterProfile,signal:controller.signal,...(manual?{headers:{'X-IClusters-Refresh':'1'}}:{})});manual=false;
     if(ticket!==entry.generation||entry.scope!==scope()||controller.signal.aborted)break;
-    entry.data=result;entry.hasData=true;entry.updated=Date.now();entry.error='';emit(entry);
+    entry.retry=0;entry.data=result;entry.hasData=true;entry.lastSuccess=entry.updated=Date.now();entry.error='';emit(entry);
     if(!force||background||!result?.refreshing)break;
     // A bounded provider scan may return partial data. Poll that scan without
     // forcing another one, and keep the manual refresh pending until it settles.
@@ -52,7 +52,15 @@ function load(entry:Resource,force=false,background=false):Promise<void>{
    }while(!controller.signal.aborted);
    if(timedOut)throw Error('Refresh timed out');
   }
-  catch(e:any){if(ticket===entry.generation&&(!controller.signal.aborted||timedOut)){entry.error=(e.updating||timedOut&&isSoftwareUpdating())?'':timedOut?'Report request timed out. Check the connection and use Refresh to retry.':e.message;entry.updated=0;if(e.status===401||e.status===403){entry.hasData=false;entry.data=undefined;}}}
+  catch(e:any){
+   if(ticket===entry.generation&&(!controller.signal.aborted||timedOut)){
+    const transient=timedOut||e instanceof TypeError||[502,503,504].includes(e.status)||e.updating;
+    entry.retry=transient?Math.min(5,(entry.retry||0)+1):0;
+    entry.error=(e.updating||timedOut&&isSoftwareUpdating())?'':timedOut?'Report request timed out. Check the connection and use Refresh to retry.':e.message;
+    entry.updated=0;
+    if(e.status===401||e.status===403){entry.hasData=false;entry.data=undefined;entry.lastSuccess=undefined;}
+   }
+  }
   finally{window.clearTimeout(timeout);if(ticket===entry.generation){entry.pending=undefined;entry.loading=false;emit(entry);}}
  })();entry.pending=work;emit(entry);return work;
 }
@@ -65,16 +73,17 @@ export function useApi<T>(path: string|null, initial: T, refreshMs?:number|((dat
  useEffect(()=>{
   if(path===null)return;
   let timer:number|undefined,active=true;
-  const schedule=()=>{window.clearTimeout(timer);if(!active)return;const configured=typeof refreshMs==='function'?refreshMs(entry.data):refreshMs;const delay=entry.data?.refreshing?1000:configured===0?0:configured??interval;if(delay)timer=window.setTimeout(()=>{if(document.hidden&&!entry.data?.refreshing&&typeof refreshMs!=='function'){schedule();return}void load(entry,true,true).then(schedule)},delay);};
+  const schedule=()=>{window.clearTimeout(timer);if(!active)return;const configured=typeof refreshMs==='function'?refreshMs(entry.data):refreshMs;const normal=entry.data?.refreshing?1000:configured===0?0:configured??interval;
+   const delay=normal&&entry.retry?Math.min(normal,500*2**entry.retry):normal;if(delay)timer=window.setTimeout(()=>{if(document.hidden&&!entry.data?.refreshing&&typeof refreshMs!=='function'){schedule();return}void load(entry,true,true).then(schedule)},delay);};
   const notify=()=>{if(active){render(v=>v+1);schedule();}};entry.listeners.add(notify);
   // Another consumer can finish the shared read between render and subscription.
   if(entry.data!==renderedData||entry.loading!==renderedLoading||entry.error!==renderedError)render(v=>v+1);
   void load(entry).then(schedule);schedule();
   const resume=()=>{if(!document.hidden&&Date.now()-entry.updated>=10000)void load(entry).then(schedule)};
-  document.addEventListener('visibilitychange',resume);window.addEventListener('iclusters-refresh',schedule);
-  return()=>{active=false;entry.listeners.delete(notify);document.removeEventListener('visibilitychange',resume);window.clearTimeout(timer);window.removeEventListener('iclusters-refresh',schedule);queueMicrotask(()=>{if(!entry.listeners.size&&entry.pending){entry.generation++;entry.controller?.abort();entry.pending=undefined;entry.loading=false;}});};
+  window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);window.addEventListener('iclusters-refresh',schedule);
+  return()=>{active=false;entry.listeners.delete(notify);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);window.clearTimeout(timer);window.removeEventListener('iclusters-refresh',schedule);queueMicrotask(()=>{if(!entry.listeners.size&&entry.pending){entry.generation++;entry.controller?.abort();entry.pending=undefined;entry.loading=false;}});};
  },[entry,refreshMs,path]);
- return {data:(path!==null&&entry.hasData?entry.data:initialValue.current) as T,setData,loading:path!==null&&(entry.loading||!entry.error&&entry.data?.refreshing===true),error:path===null?'':entry.error,refresh};
+ return {lastSuccess:entry.lastSuccess,data:(path!==null&&entry.hasData?entry.data:initialValue.current) as T,setData,loading:path!==null&&(entry.loading||!entry.error&&entry.data?.refreshing===true),error:path===null?'':entry.error,refresh};
 }
 
 export async function refreshResources(prefixes:string[]){
