@@ -68,8 +68,7 @@
   }
 }
 
-/* Page descriptions get the full first row, even when the actions would fit
-   beside them. Settings has a separate leading icon in the title row. */
+/* Stack on narrow screens and keep long action strips locally scrollable. */
 .content.content :is(.page-header, .pve-heading, .overview-toolbar, .vm-title,
   section > .network-panel-head:has(> .header-actions)) {
   display: grid;
@@ -106,6 +105,53 @@
   flex-flow: row nowrap;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+}
+
+@media (min-width: 960px) {
+  .content.content :is(.page-header, .pve-heading, .overview-toolbar, .vm-title,
+    section > .network-panel-head:has(> .header-actions)),
+  .content.content .docker-manager > .docker-page-header {
+    grid-template-columns: minmax(30%, 1fr) minmax(0, max-content);
+    align-items: end;
+  }
+  .content.content .settings-overview-heading {
+    grid-template-columns: auto minmax(25%,1fr) minmax(0,max-content);
+  }
+  .content.content :is(.page-header, .pve-heading, .overview-toolbar, .vm-title,
+    .settings-overview-heading, section > .network-panel-head)
+    > :is(.header-actions,.pve-heading-actions,.overview-controls,.settings-overview-actions,.docker-command-bar) {
+    grid-column: -2 / -1;
+    align-self: end;
+    flex-flow: row nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    margin-block: 0;
+  }
+  .content.content :is(.page-header, .pve-heading, .overview-toolbar, .vm-title,
+    .settings-overview-heading, section > .network-panel-head) > div:has(> p) {
+    align-self: end;
+    min-width: 0;
+  }
+  .content.content :is(.page-header, .pve-heading, .overview-toolbar, .vm-title,
+    .settings-overview-heading, section > .network-panel-head) > div > p {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: 0;
+  }
+}
+
+/* Let long titles use the full heading width above the shared description row. */
+@media (min-width: 960px) {
+  .content.content :is(.page-header, .pve-heading, .overview-toolbar, .vm-title,
+    section > .network-panel-head):has(> div:first-child > p):has(> :is(.header-actions,.pve-heading-actions,.overview-controls,.docker-command-bar)) {
+    row-gap: 4px;
+    align-items: center;
+    > div:first-child {display: contents}
+    > div:first-child > :is(h1,h2,.docker-host-heading,.docker-host-os) {grid-column: 1 / -1}
+    > div:first-child > p {grid-column: 1;grid-row: 2;align-self: end}
+    > :is(.header-actions,.pve-heading-actions,.overview-controls,.docker-command-bar) {grid-row: 2}
+  }
 }
 
 /* Use the page action colour for controls in the heading, including the
