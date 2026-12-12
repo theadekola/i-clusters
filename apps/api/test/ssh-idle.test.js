@@ -40,3 +40,10 @@ test('active and suspended Shell sessions can continue past 48 hours',()=>{
  assert.equal(shellExpired(session,later),false);
  assert.equal(shellExpired(session,later+SHELL_IDLE_MS),true);
 });
+
+test('an abandoned hidden tab expires while a connected background terminal stays available',()=>{
+ const session={mode:'shell',touched:0,hiddenAt:1,lastContact:10};
+ assert.equal(shellExpired(session,SHELL_IDLE_MS+10),true);
+ session.lastContact=SHELL_IDLE_MS;
+ assert.equal(shellExpired(session,SHELL_IDLE_MS+10),false);
+});

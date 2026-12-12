@@ -150,11 +150,11 @@ jobs:
         run: |
           mkdir -p artifacts/evidence
           cp /tmp/iclusters-*-sbom.json /tmp/iclusters-caddy-build-info.txt artifacts/evidence/
-          for service in api web caddy postgres redis; do
+          for service in api web caddy postgres redis terminal; do
             image_id=$(docker compose images -q "$service" | head -1)
             docker image tag "$image_id" "iclusters-ci/$service:scan"
           done
-          mapfile -t images < <(for service in api web caddy postgres redis; do docker compose images -q "$service"; done)
+          mapfile -t images < <(for service in api web caddy postgres redis terminal; do docker compose images -q "$service"; done)
           docker image inspect --format '{{json .}}' "${images[@]}" | jq -s 'map({Id,RepoTags,RepoDigests,Architecture,Os,Created})' > artifacts/evidence/image-identities.json
       - name: Install scanner and record API image findings
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -169,7 +169,7 @@ jobs:
       - name: Scan all runtime images and gate fixable high severity findings
         run: |
           result=0
-          for service in api web caddy postgres redis; do
+          for service in api web caddy postgres redis terminal; do
             image="iclusters-ci/$service:scan"
             trivy image --scanners vuln --format json --output "artifacts/evidence/$service-vulnerabilities.json" --timeout 10m "$image" || result=1
             trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --timeout 10m "$image" || result=1

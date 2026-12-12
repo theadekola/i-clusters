@@ -26,10 +26,10 @@ export function startSessionActivity(){
  let written=0;const activity=()=>{check();if(Date.now()-written>1000){touchSession();written=Date.now();}};
  const visible=()=>{if(document.visibilityState==='visible')check();};
  const storage=(e:StorageEvent)=>{if([ACCESS,REFRESH,ACTIVE,UNTIL,TIMEOUT,null].includes(e.key)){check();if(!tokenStore().getItem(ACCESS))window.dispatchEvent(new Event('iclusters-session-expired'));}};
- const events=['pointerdown','keydown','wheel','touchstart'];for(const event of events)window.addEventListener(event,activity,{passive:true});
+ const events=['pointerdown','keydown','wheel','touchstart','input','paste','compositionend'];for(const event of events)window.addEventListener(event,activity,{passive:true,capture:true});
  window.addEventListener('focus',check);window.addEventListener('storage',storage);window.addEventListener('iclusters-session-policy',check);document.addEventListener('visibilitychange',visible);
  check();const timer=window.setInterval(check,1000);
- return()=>{window.clearInterval(timer);for(const event of events)window.removeEventListener(event,activity);window.removeEventListener('focus',check);window.removeEventListener('storage',storage);window.removeEventListener('iclusters-session-policy',check);document.removeEventListener('visibilitychange',visible);};
+ return()=>{window.clearInterval(timer);for(const event of events)window.removeEventListener(event,activity,true);window.removeEventListener('focus',check);window.removeEventListener('storage',storage);window.removeEventListener('iclusters-session-policy',check);document.removeEventListener('visibilitychange',visible);};
 }
 
 export function usesCookieSession(){return tokenStore().getItem(COOKIE)==='1'}

@@ -31,7 +31,7 @@ else
 fi
 umask 077
 # Publish confirmed stage milestones to the existing updater status file.
-# The API may be offline during rebuilding; the browser holds its last report.
+# Keep the API online while preparing images, before the short database pause.
 report_progress(){
  [[ -n ${ICLUSTERS_UPDATE_STATUS_FILE:-} ]] || return 0
  python3 - "$ICLUSTERS_UPDATE_STATUS_FILE" "$1" "$2" <<'PROGRESS' || true
@@ -68,6 +68,31 @@ import json,sys
 stamp,target,*services=sys.argv[1:]
 with open(target,'w') as output: json.dump({'services':{service:{'image':f'iclusters-rollback-{service}:{stamp}'} for service in services}},output)
 IMAGES
+# Compile the exact reviewed revision in a detached tree. Keep both the
+# running containers and the live bind mounts on their original revision.
+if [[ -z $approved ]]; then
+ git fetch --quiet origin
+ approved=$(git rev-parse '@{upstream}')
+ git merge-base --is-ancestor "$previous" "$approved"
+fi
+candidate=$(mktemp -d)
+cleanup_candidate(){
+ git worktree remove --force "$candidate/source" 2>/dev/null || true
+ rm -rf -- "$candidate"
+}
+trap cleanup_candidate EXIT
+report_progress 20 'Building updated services'
+git worktree add --detach "$candidate/source" "$approved"
+cp .env "$candidate/source/.env"
+(
+ cd "$candidate/source"
+ source deployment/build-env.sh
+ docker compose config --quiet
+ docker compose build --pull
+)
+# Recheck the live checkout and maintenance conditions after a long build.
+[[ $(git rev-parse HEAD) == "$previous" && -z $(git status --porcelain --untracked-files=no) ]]
+cmp -s .env "$recovery/.env"
 printf '{"operation":"software-upgrade"}\n' > runtime/maintenance.json
 paused=0
 snapshot=0
@@ -109,7 +134,7 @@ rollback(){
      echo 'Automatic rollback could not be verified. Maintenance remains enabled; use the recovery point.' >&2
    fi
  elif ((paused)); then
-   if docker compose up -d --no-deps --wait --wait-timeout 120 api; then
+   if docker compose start --wait --wait-timeout 120 api; then
      rm -f runtime/maintenance.json
    else
      printf '{"operation":"software-upgrade","recoveryRequired":true}\n' > runtime/maintenance.json
@@ -123,28 +148,22 @@ rollback(){
 trap rollback ERR
 # First upgrade from an older release may not yet contain the maintenance check.
 docker compose exec -T api node -e "if(require('fs').existsSync('scripts/check-maintenance.mjs'))import('./scripts/check-maintenance.mjs')"
-report_progress 20 'Pausing services and backing up the database'
+report_progress 65 'Pausing services and backing up the database'
 paused=1
 docker compose stop api
 docker compose exec -T postgres sh -c 'pg_dump --format=custom --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$recovery/database.dump"
 cp -a runtime "$recovery/"
 snapshot=1
-report_progress 35 'Downloading the reviewed release'
-if [[ -n $approved ]]; then
- git merge --ff-only "$approved"
- [[ $(git rev-parse HEAD) == "$approved" ]]
-else
- git pull --ff-only
-fi
+report_progress 75 'Activating the reviewed release'
+git merge --ff-only "$approved"
+[[ $(git rev-parse HEAD) == "$approved" ]]
 python3 deployment/configure-https.py
 grep -q '^WEB_PORT=' .env || echo 'WEB_PORT=80' >> .env
 grep -q '^HTTPS_PORT=' .env || echo 'HTTPS_PORT=443' >> .env
 docker compose config --quiet
 source deployment/build-env.sh
-report_progress 50 'Building updated services'
-docker compose build --pull
 report_progress 80 'Starting services and checking health'
-docker compose up -d --wait --wait-timeout 180
+docker compose up -d --no-build --wait --wait-timeout 180
 report_progress 95 'Finishing installation'
 install -m 0755 deployment/iclusters /usr/local/bin/iclusters
 install -m 0644 deployment/i-clusters.service /etc/systemd/system/i-clusters.service

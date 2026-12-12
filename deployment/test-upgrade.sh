@@ -7,7 +7,13 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/bin"
 cat > "$stage/bin/git" <<'MOCK'
 #!/usr/bin/env bash
-case "$1" in config) echo development;; status) :;; symbolic-ref) echo refs/heads/main;; rev-parse) echo original;; pull) exit 19;; reset) echo git-reset >> "$LOG";; *) exit 90;; esac
+case "$1" in config) echo development;; status) :;; symbolic-ref) echo refs/heads/main;; rev-parse) echo original;; fetch|merge-base) :;;
+ worktree)
+   if [[ $2 == add ]]; then
+    mkdir -p "$4/deployment"
+    touch "$4/deployment/build-env.sh"
+   fi;;
+ merge) exit 19;; reset) echo git-reset >> "$LOG";; *) exit 90;; esac
 MOCK
 cat > "$stage/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
@@ -15,9 +21,10 @@ printf '%s\n' "$*" >> "$LOG"
 case "$*" in
  'compose config --services') printf '%s\n' api web caddy postgres; [[ $CASE != after-snapshot ]] || echo redis;;
  *'images -q'*) echo image;;
+ *'build --pull'*) if [[ $CASE == build-failed ]]; then exit 27; fi;;
  *'check-maintenance.mjs'*) if [[ $CASE == before-pause ]]; then exit 18; fi;;
  *pg_dump*) if [[ $CASE == restart-api ]]; then exit 22; fi;echo database;;
- *'up -d --no-deps --wait --wait-timeout 120 api'*) if [[ $CASE == restart-api ]]; then exit 23; fi;;
+ *'start --wait --wait-timeout 120 api'*) if [[ $CASE == restart-api ]]; then exit 23; fi;;
  *'--wait-timeout 180'*) if [[ $CASE == rollback-service ]]; then exit 24; fi;;
  *pg_restore*) if [[ $CASE == rollback-db ]]; then exit 20; fi;test "$(cat)" = database;;
 esac
@@ -28,7 +35,7 @@ if [[ $CASE == rollback-config && "$*" == *recovery/upgrade-*/.env* ]]; then exi
 exec /bin/cp "$@"
 MOCK
 chmod +x "$stage/bin/"*
-for scenario in before-pause after-snapshot rollback-db rollback-config rollback-service restart-api; do
+for scenario in build-failed before-pause after-snapshot rollback-db rollback-config rollback-service restart-api; do
  project="$stage/$scenario";mkdir -p "$project/runtime" "$project/deployment"
  printf 'original-state\n' > "$project/runtime/state.json"
  touch "$project/.env" "$project/docker-compose.yml" "$project/deployment/Caddyfile"
@@ -39,6 +46,15 @@ for scenario in before-pause after-snapshot rollback-db rollback-config rollback
  result=$?
  set -e
  test "$result" -ne 0
+ grep -q 'compose build --pull' "$LOG"
+ if [[ $scenario == build-failed ]]; then
+   test ! -e "$project/runtime/maintenance.json"
+   if grep -q 'stop api' "$LOG"; then exit 1; fi
+   continue
+ fi
+ if [[ $scenario != before-pause ]]; then
+   awk '/build --pull/{built=1} /stop api/ && !built{exit 1}' "$LOG"
+ fi
  if [[ $scenario == after-snapshot ]]; then grep -q iclusters-rollback-redis "$project"/recovery/upgrade-*/images.json; fi
  python3 - "$project/update-status.json" <<'CHECK'
 import json,sys,os,stat

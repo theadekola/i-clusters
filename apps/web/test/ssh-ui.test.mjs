@@ -684,3 +684,18 @@ test('SFTP retries only unfinished deletions and refreshes the directory after e
    page.status({latestVersion:'1.0.2',latest:'new-stable'});await page.poll();assert.ok(page.container.querySelector('[role=dialog]'));assert.equal(page.posts(),0);
   }finally{await page.close()}
  });
+
+test('updates wait for terminal and file transfer sessions to finish',async()=>{
+ const page=await updateFixture();
+ try{
+  page.status({available:true,activeConnections:2});
+  await page.poll();
+  const install=()=>page.container.querySelector('[role=dialog] .modal-actions .primary');
+  assert.equal(install().disabled,true);
+  assert.match(page.container.textContent,/Active connections: 2/);
+  page.status({activeConnections:0});
+  await page.poll();
+  assert.equal(install().disabled,false);
+  assert.equal(page.posts(),0);
+ }finally{await page.close();}
+});

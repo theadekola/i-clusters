@@ -2,6 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {unseal} from '../src/mfa.js';
 import {createClusterProfiles} from '../src/cluster-profiles.js';
+import {brokerCall} from '../src/shell-broker-client.js';
+const socket='/run/terminal/shell.sock';
+if(fs.existsSync(socket)){
+  process.env.ICLUSTERS_SHELL_SOCKET=socket;
+  const {count}=await brokerCall('count');
+  if(count){
+    console.error('Finish active terminal sessions before controller maintenance.');
+    process.exit(1);
+  }
+}
 const root=process.env.DATA_DIR||'/app/runtime',profiles=createClusterProfiles(root);
 for(const directory of [root,...profiles.allIds().map(profiles.folder)]){
   const file=path.join(directory,'docker-operation-journal.json');
