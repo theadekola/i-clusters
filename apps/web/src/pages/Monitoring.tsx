@@ -14,8 +14,8 @@ import PerformanceReports from './PerformanceReports';
 import TemperatureReports from '../components/TemperatureReports';
 import NetworkTraffic from './NetworkTraffic';
 import {useState,useRef} from 'react';
-import {Link,useSearchParams} from 'react-router-dom';
-import {CheckCircle,Clock,Boxes,Bell,Server,RefreshCw,Settings,Search,ArrowRight,ArrowDown,ArrowUp,AlertTriangle,Cpu,MemoryStick,HardDrive,Network,Eye,Info} from 'lucide-react';
+import {Link,Navigate,useSearchParams} from 'react-router-dom';
+import {CheckCircle,ListChecks,Clock,Boxes,Bell,Server,RefreshCw,Settings,Search,ArrowRight,ArrowDown,ArrowUp,AlertTriangle,Cpu,MemoryStick,HardDrive,Network,Eye,Info} from 'lucide-react';
 import {useApi,refreshResources} from '../hooks';
 import {api} from '../api';
 import {Card,Badge,Modal,usePopupSuccess} from '../components/UI';
@@ -34,20 +34,48 @@ export default function Monitoring(){
  const session=useApi<any>('/auth/me',null);
  const role=session.data?.user?.role;
  const [backupHours,setBackupHours]=useState(['24','168','720'].includes(params.get('hours')||'')?params.get('hours')!:'168');
- const sections=['Monitoring Overview','Performance Reports','Network Traffic','Backup Trends','Temperatures','Provider Jobs','Hardware & Diagnostics'];
+ const sections=['Monitoring Overview','Performance Reports','Network Traffic','Backup Trends','Temperatures'];
  const active=sections.find(section=>section===params.get('tab'))||sections[0];
  const navigation=<nav className="tabs" aria-label="Monitoring">
-  {sections.filter(section=>section!=='Hardware & Diagnostics'||['owner','admin'].includes(role)).map(section=>
+  {sections.map(section=>
    <Link key={section} to={section===sections[0]?'/monitoring':'/monitoring?tab='+encodeURIComponent(section)}
     aria-current={active===section?'page':undefined}>{section}</Link>)}
  </nav>;
  if(active==='Performance Reports')return <PerformanceReports navigation={navigation}/>;
  if(active==='Backup Trends')return <BackupReports trends hours={backupHours} setHours={setBackupHours} navigation={navigation}/>;
  if(active==='Network Traffic')return <NetworkTraffic navigation={navigation}/>;
- if(active==='Temperatures')return <section><h1>Temperature Reports</h1>{navigation}<TemperatureReports role={role}/></section>;
- if(active==='Provider Jobs')return <ProviderJobs navigation={navigation}/>;
- if(active==='Hardware & Diagnostics')return <OperationsHealth navigation={navigation}/>;
+ const legacy=params.get('tab');
+ if(legacy==='Provider Jobs'||legacy==='Hardware & Diagnostics')return <Navigate replace to={'/monitoring?tab=Temperatures'+(legacy==='Provider Jobs'?'#truenas-jobs':'&panel=hardware')}/>;
+ if(active==='Temperatures')return <TemperaturePage role={role} navigation={navigation}/>;
  return <MonitoringOverview role={role} navigation={navigation}/>;
+}
+function TemperaturePage({role,navigation}:{role?:string;navigation:React.ReactNode}){
+ const [params,setParams]=useSearchParams();
+ const panel=params.get('panel');
+ const hardware=['owner','admin'].includes(role||'');
+ function show(name?:string){
+  const next=new URLSearchParams(params);
+  if(name)next.set('panel',name);
+  else next.delete('panel');
+  setParams(next,{replace:true,preventScrollReset:true});
+ }
+ return <section className="temperature-page">
+  <header className="temperature-heading">
+   <h1>Temperature Reports</h1>
+   <div className="temperature-actions">
+    {role==='owner'&&<button className="btn primary" aria-haspopup="dialog" onClick={()=>show('alerts')}><Bell size={16}/><span>Temperature alerts</span></button>}
+    {hardware&&<button className="btn primary" aria-haspopup="dialog" onClick={()=>show('hardware')}><Cpu size={16}/><span>Hardware & Diagnostics</span></button>}
+    <button className="btn primary" aria-haspopup="dialog" onClick={()=>show('tasks')}><ListChecks size={16}/><span>Proxmox Tasks</span></button>
+   </div>
+  </header>
+  {navigation}
+  <TemperatureReports role={role} onCloseAlerts={panel==='alerts'?()=>show():undefined}/>
+  <ProviderJobs tasksOpen={panel==='tasks'} closeTasks={()=>show()}/>
+  {hardware&&<TemperatureReports power/>}
+  {hardware&&panel==='hardware'&&<Modal open portal title="Hardware & Diagnostics" onClose={()=>show()}>
+   <OperationsHealth/>
+  </Modal>}
+ </section>;
 }
 function MonitoringOverview({role,navigation}:{role?:string;navigation:React.ReactNode}){
  const [rowsPerPage,setRowsPerPage]=useState(6);
