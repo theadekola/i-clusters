@@ -16,3 +16,16 @@
 .ssh-fingerprint{background:var(--theme-input);color:var(--theme-text)}
 .ssh-fingerprint code{white-space:normal;word-break:break-all}
 @media(max-width:480px){.modal.modal .ssh-dialog-row.ssh-dialog-row{gap:8px}.ssh-dialog-row>label{font-size:12px}.ssh-dialog-row input:not([type=checkbox]){font-size:16px;padding:9px 8px}}
+
+:root[data-preset] .modal.modal .ssh-connection-form .ssh-dialog-footer {
+  flex-wrap:nowrap;
+  gap:clamp(4px,1vw,10px);
+  padding-top:12px;
+}
+.modal.modal .ssh-connection-form .ssh-dialog-footer > .btn {
+  min-width:0;
+  flex:0 1 auto;
+  padding-inline:clamp(6px,1.5vw,14px);
+  white-space:normal;
+  overflow-wrap:anywhere;
+}

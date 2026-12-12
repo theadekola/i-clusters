@@ -41,6 +41,18 @@
   .docker-command-bar .docker-host-selector.compact {flex: 0 0 10rem;}
 }
 
+.docker-picker-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  min-width:0;
+}
+.docker-picker-heading small {font-size:12px;line-height:1.25}
+.docker-command-bar .docker-host-selector.compact {min-inline-size:16rem}
+.docker-command-bar .docker-host-selector.compact > label {grid-template-columns:minmax(0,1fr)}
+.docker-picker-heading small:not(:empty) {white-space:normal;text-align:end}
+
 /* Wrap unbroken references and paths instead of making the whole table wider. */
 .content.content .docker-manager :is(.docker-images, .docker-volumes) .table-wrap > table {
   width: 100%;
