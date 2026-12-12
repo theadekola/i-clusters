@@ -4,7 +4,8 @@ import {unseal} from '../src/mfa.js';
 import {createClusterProfiles} from '../src/cluster-profiles.js';
 import {brokerCall} from '../src/shell-broker-client.js';
 const socket='/run/terminal/shell.sock';
-if(fs.existsSync(socket)){
+const maintenance=path.join(process.env.DATA_DIR||'/app/runtime','maintenance.json');
+if(fs.existsSync(socket)&&fs.existsSync(maintenance)&&JSON.parse(fs.readFileSync(maintenance,'utf8')).operation==='software-upgrade'){
   process.env.ICLUSTERS_SHELL_SOCKET=socket;
   const {count}=await brokerCall('count');
   if(count){

@@ -62,6 +62,7 @@ for service in "${services[@]}"; do
  image=$(docker compose images -q "$service" | head -1)
  [[ -n $image ]] || { echo "The existing $service image is required for rollback." >&2; exit 1; }
  docker tag "$image" "iclusters-rollback-$service:$stamp"
+ docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q "$service" | head -1)" > "$recovery/$service.tag"
 done
 python3 - "$stamp" "$recovery/images.json" "${services[@]}" <<'IMAGES'
 import json,sys
@@ -77,6 +78,11 @@ if [[ -z $approved ]]; then
 fi
 candidate=$(mktemp -d)
 cleanup_candidate(){
+ if [[ -f $candidate/tags ]]; then
+   while read -r staged live; do
+     docker image rm "$staged" >/dev/null 2>&1 || true
+   done < "$candidate/tags"
+ fi
  git worktree remove --force "$candidate/source" 2>/dev/null || true
  rm -rf -- "$candidate"
 }
@@ -87,8 +93,26 @@ cp .env "$candidate/source/.env"
 (
  cd "$candidate/source"
  source deployment/build-env.sh
- docker compose config --quiet
- docker compose build --pull
+ # Isolate candidate tags. A failed build or cancelled preflight must not
+ # cause a later Compose restart to deploy part of the new version.
+ docker compose config --format json | python3 -c '
+import json,sys
+config=json.load(sys.stdin)
+target,stamp=sys.argv[1:]
+overrides={}
+for service,definition in config["services"].items():
+    if not definition.get("build"):
+        continue
+    image=definition.get("image") or config["name"]+"-"+service
+    staged="iclusters-candidate-"+service+":"+stamp
+    overrides[service]={"image":staged}
+    print(staged,image)
+if not overrides:
+    sys.exit("Missing candidate images")
+with open(target,"w") as file:
+    json.dump({"services":overrides},file)
+' "$candidate/build.json" "$stamp" > "$candidate/tags"
+ docker compose -f docker-compose.yml -f "$candidate/build.json" build --pull
 )
 # Recheck the live checkout and maintenance conditions after a long build.
 [[ $(git rev-parse HEAD) == "$previous" && -z $(git status --porcelain --untracked-files=no) ]]
@@ -109,6 +133,11 @@ rollback(){
  if ((snapshot)); then
    restore_result=0
    git reset --hard "$previous" || restore_result=1
+   for service in "${services[@]}"; do
+     if [[ -s $recovery/$service.tag ]]; then
+       docker tag "iclusters-rollback-$service:$stamp" "$(cat "$recovery/$service.tag")" || restore_result=1
+     fi
+   done
    cp -a "$recovery/.env" .env || restore_result=1
    cp -a "$recovery/docker-compose.yml" docker-compose.yml || restore_result=1
    cp -a "$recovery/Caddyfile" deployment/Caddyfile || restore_result=1
@@ -163,6 +192,9 @@ grep -q '^HTTPS_PORT=' .env || echo 'HTTPS_PORT=443' >> .env
 docker compose config --quiet
 source deployment/build-env.sh
 report_progress 80 'Starting services and checking health'
+while read -r staged live; do
+ docker tag "$staged" "$live"
+done < "$candidate/tags"
 docker compose up -d --no-build --wait --wait-timeout 180
 report_progress 95 'Finishing installation'
 install -m 0755 deployment/iclusters /usr/local/bin/iclusters
