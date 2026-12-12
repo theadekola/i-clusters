@@ -1097,7 +1097,7 @@ test('changed SSH key requires explicit replacement and a fresh fingerprint chec
   if(path==='/ssh/fingerprint'){
    probes++;
    if(replaced)return {fingerprint:newKey};
-   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_connection_unavailable',host,port:22,expected:[oldKey],canReplace:true}});
+   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_host_key_changed',host,port:22,expected:[oldKey],canReplace:true}});
   }
   if(path==='/ssh/host-trust/revoke'){assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],confirm:true});revoked=true;return {ok:true};}
   assert.equal(path,'/ssh/host-trust/replace');
@@ -1111,8 +1111,10 @@ test('changed SSH key requires explicit replacement and a fresh fingerprint chec
   await page.click(button(page.container,'Revoke SSH verification'));
   assert.equal(revoked,true);assert.equal(replaced,false);
   assert.equal(button(page.container,'Verify and replace').disabled,true);
+  assert.equal(page.container.querySelector('[role=alert]'),null);
+  assert.deepEqual([...page.container.querySelectorAll('.ssh-dialog-footer button')].map(el=>el.textContent),['Verify and replace','Cancel','Connect']);
   const input=page.container.querySelector('.ssh-trust-review input');
-  await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,newKey);input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
+  await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,'256 '+newKey+' root@host (ED25519)');input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
   await page.click(button(page.container,'Verify and replace'));
   await waitForProbe();
   assert.equal(replaced,true);assert.equal(probes,2);
@@ -1151,4 +1153,25 @@ test('Temperature reports combine jobs and power with role-aware dialogs',async(
    }
   }finally{await page.close()}
  }
+});
+
+test('SSH retries an unavailable pinned host without revoking its key',async()=>{
+ const host='192.0.2.101',fingerprint='SHA256:'+'A'.repeat(43);
+ let calls=0;
+ const page=await mounted('components/SSHAccess.tsx',{target:'vm:pve1:101',host,onConnected(){}},async path=>{
+  assert.equal(path,'/ssh/fingerprint');
+  if(++calls===1)throw Object.assign(Error('SSH unavailable'),{body:{code:'ssh_connection_unavailable',host,port:22,expected:[fingerprint],canReplace:true}});
+  return {fingerprint};
+ },false,'SSHLogin');
+ try{
+  const wait=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,350));});
+  await wait();
+  assert.equal(button(page.container,'Revoke SSH verification'),undefined);
+  assert.ok(button(page.container,'Connect').disabled);
+  await page.click(button(page.container,'Refresh'));
+  await wait();
+  assert.equal(calls,2);
+  assert.equal(button(page.container,'Connect').disabled,false);
+  assert.equal(page.container.querySelector('[role=alert]'),null);
+ }finally{await page.close();}
 });
