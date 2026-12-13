@@ -20,9 +20,9 @@
 .pve-resource-card > header {display:flex;align-items:flex-start;gap:10px;padding:14px 14px 8px}
 .pve-resource-icon {
  display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;
- color:var(--theme-icon);background:color-mix(in srgb,var(--theme-icon) 16%,var(--theme-surface));
+ color:var(--theme-icon);
 }
-.pve-resource-card[data-kind=lxc] .pve-resource-icon {color:light-dark(#087798,#43cce9);background:color-mix(in srgb,#06b6d4 15%,var(--theme-surface))}
+.pve-resource-card[data-kind=lxc] .pve-resource-icon {color:light-dark(#087798,#43cce9)}
 .pve-resource-identity {min-width:0;flex:1}
 .pve-resource-identity strong,.pve-resource-identity small {display:block;overflow-wrap:anywhere;line-height:1.4}
 .pve-resource-identity small {color:var(--theme-muted);margin-top:2px}
@@ -49,12 +49,12 @@
 }
 .pve-resource-card > footer button {color:var(--theme-icon)}
 .pve-resource-card > footer button + button {border-inline-start:1px solid var(--theme-border)}
-.pve-resource-card > footer button:hover:enabled,.pve-layout-switch button:hover {background:var(--theme-raised)}
+.pve-resource-card > footer button:hover:enabled {background:var(--theme-raised)}
 .pve-resource-card button:focus-visible,.pve-layout-switch button:focus-visible {outline:2px solid var(--theme-icon);outline-offset:-3px}
 .pve-resource-card button:disabled {cursor:default;opacity:.55}
-.pve-layout-switch {display:inline-flex;flex:none;overflow:hidden;border:1px solid var(--theme-border);border-radius:8px}
+.pve-layout-switch {display:inline-flex;flex:none;overflow:hidden;border:1px solid transparent;border-radius:8px}
 .pve-layout-switch button {min-height:34px;width:38px}
-.pve-layout-switch button[aria-pressed=true] {--filled-action:1;background:var(--app-accent-fill);color:var(--app-accent-text)}
+.pve-layout-switch button[aria-pressed=true] {color:var(--theme-icon)}
 .modal.modal:has(.node-details,.vm-detail-stack) {background:var(--theme-surface,#132439)}
 .modal.modal:has(.node-details) {width:min(50rem,100%)}
 .modal.modal:has(.vm-detail-stack) {width:min(46rem,100%)}
