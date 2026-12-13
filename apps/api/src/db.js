@@ -19,6 +19,11 @@ export async function migrate(db = pool) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_login TIMESTAMPTZ
     );
+    CREATE TABLE IF NOT EXISTS password_recovery (
+      user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL, proof BYTEA NOT NULL, expires TIMESTAMPTZ NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0, verified BOOLEAN NOT NULL DEFAULT FALSE
+    );
     CREATE TABLE IF NOT EXISTS guest_restarts (
       id UUID PRIMARY KEY, owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       cluster TEXT NOT NULL, node TEXT NOT NULL, kind TEXT NOT NULL, guest TEXT NOT NULL,

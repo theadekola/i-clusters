@@ -7,6 +7,8 @@ export function approvalTargetForPath(path,body={},method='POST'){
  if(typeof path!=='string'||path.length>4096||!body||typeof body!=='object'||Array.isArray(body))return null;
  if(['/storage/datasets/edit','/storage/datasets/guest-expand'].includes(path)&&method==='PUT'&&body.provider==='proxmox')return nodeTarget(body.node);
  if(path==='/proxmox/storage-file-upload'&&method==='POST')return nodeTarget(body.node);
+ const hardware=path.match(/^\/proxmox\/(?:vm|lxc)\/([^/]+)\/\d+\/hardware$/);
+ if(method==='PUT'&&hardware)return decodedNode(hardware[1]);
  const lifecycle=path.match(/^\/actions\/proxmox\/(?:vm|lxc)\/\d+\/(?:start|stop|shutdown|reboot|reset|suspend|resume|snapshot|delete-snapshot|clone|delete)$/);
  if(lifecycle&&method==='POST')return nodeTarget(body.node);
  const node=path.match(/^\/proxmox\/node\/([^/]+)\/(?:power\/(?:reboot|shutdown)|service\/[^/]+\/(?:start|stop|restart))$/);

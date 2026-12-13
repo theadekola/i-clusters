@@ -28,7 +28,9 @@ import {hardwareDiagnostics,needsDriveSnapshot} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
 import {sessionResponse,refreshCredential,browserSession} from './browser-sessions.js';
-import {accountSecurityRouter} from './account-security.js';
+import {updateHardware} from './guest-hardware.js';
+import {passwordGuard,recoveryHandler} from './password-recovery.js';
+import {accountSecurityRouter,revokeAll} from './account-security.js';
 import {knownDevice,rememberVerifiedDevice} from './account-access.js';
 import {beginMfaLogin,completeMfaLogin,requirePassword} from './mfa.js';
 import {truenasTestError} from './truenas-test-error.js';
@@ -158,11 +160,15 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    await audit(req,'auth.login',user.id,{device,sessionTag:sessionTag(sid)},'success');
    sessionResponse(req,res,{user:{id:user.id,email:user.email,username:user.username,name:user.name,role:user.role},...tokens});
  };
- app.post('/api/auth/login',loginLimiter,async(req,res)=>{
+ const checkPassword=passwordGuard();
+ const recoveryLimit=rateLimit({windowMs:300000,limit:20,handler:(_req,res)=>res.status(429).json({error:'Too many recovery attempts. Try again in five minutes.'})});
+ app.post('/api/auth/recovery/verify',recoveryLimit,recoveryHandler(db,false,revokeAll,onSessionRevoked));
+ app.post('/api/auth/recovery/reset',recoveryLimit,recoveryHandler(db,true,revokeAll,onSessionRevoked));
+ app.post('/api/auth/login',async(req,res)=>{
    browserSession(req);
    const email=required(req.body.username??req.body.email,'Username'),password=req.body.password;
    if(typeof password!=='string'||!password.length)throw httpError('Password is required');
-   const user=await verifyPassword(email,password);if(user)req.activityUser={sub:user.id,role:user.role};if(!user)return res.status(401).json({error:'Invalid credentials'});
+   const user=await checkPassword(req,res,()=>verifyPassword(email,password));if(!user)return;req.activityUser={sub:user.id,role:user.role};
 
    if(user.two_factor_enabled&&!(req.body.remember===true&&await knownDevice(db,req,user)))return res.json(await beginMfaLogin(db,user,req.body.remember===true));
    await finishSignIn(req,res,user,req.body.remember===true);
@@ -481,6 +487,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  action('put','/proxmox/storage/:id/enabled','admin','proxmox.storage.enabled',req=>{if(typeof req.body.enabled!=='boolean')throw httpError('enabled must be a boolean');return pveWrite(`/storage/${encode(req.params.id)}`,'PUT',{disable:req.body.enabled?0:1});},true);
  read('/proxmox/node/:node/details',async req=>{const result={node:req.params.node,errors:[]};await Promise.all(['status','version','config'].map(async key=>{try{result[key]=await pve(`/nodes/${encode(req.params.node)}/${key}`);}catch(e){result.errors.push(`${key}: ${e.message}`);}}));return result;});
 read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req.params.node)}/syslog?limit=200`)}));
+ action('put','/proxmox/:kind/:node/:id/hardware','admin','proxmox.guest.hardware',req=>updateHardware(req,pve),true);
  read('/proxmox/vm/:node/:id/details',async req=>{
    const base=`/nodes/${encode(req.params.node)}/qemu/${encode(req.params.id)}`,result={node:req.params.node,id:req.params.id,errors:[]};
    if(req.query.view==='power')return {status:await pve(base+'/status/current')};
