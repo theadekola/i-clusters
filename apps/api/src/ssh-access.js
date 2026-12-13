@@ -16,7 +16,7 @@ export {savedSSH,publicSavedSSH,deleteSavedSSH} from './ssh-credentials.js';
 const sessions=new Map(),grants=new Map();
 const failure=(message,status=400)=>Object.assign(new Error(message),{status});
 export function actionTarget(req){
- if(req.params.node&&/^proxmox\.(node\.power|service)$/.test(req.sshLabel||''))return `node:${req.params.node}`;
+ if(req.params.node&&/^proxmox\.(node\.power|service|guest\.hardware)$/.test(req.sshLabel||''))return `node:${req.params.node}`;
  if(req.params.provider==='proxmox'&&['vm','lxc'].includes(req.params.resourceType))return `node:${req.body.node}`;
  return null;
 }
