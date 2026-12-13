@@ -36,6 +36,10 @@ case "$command" in
     esac
     ;;
   backup) bash deployment/controller-backup.sh "${2:?Backup directory required}" "${3:?age public recipient required}";;
+  recovery-pin)
+    read -r -p 'i-Clusters username: ' username
+    docker compose exec -T api node scripts/recovery-pin.mjs "$username" </dev/null
+    ;;
   setup-link)
     [[ -t 1 ]] || { echo 'Open a private controller terminal to display a setup link.' >&2; exit 1; }
     echo 'Private first-owner setup'
@@ -64,5 +68,5 @@ case "$command" in
     unset account_password account_confirm
     ;;
   update) shift; bash deployment/upgrade.sh "$@";;
-  *) echo 'Usage: sudo iclusters {status|logs|start|stop|restart|config|certificate|trusted-https|discovery|update|backup|setup-link|claim-owner|recover-account}';;
+  *) echo 'Usage: sudo iclusters {status|logs|start|stop|restart|config|certificate|trusted-https|discovery|update|backup|setup-link|claim-owner|recover-account|recovery-pin}';;
 esac

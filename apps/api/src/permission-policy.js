@@ -96,6 +96,8 @@ export function permits(selection, method, url, body = {}, sub) {
   }
   if (method === 'POST' && /^\/restore\/[^/]+\/run$/.test(path))
     return has('backups.manage') && has('vm.create') && has('containers.create');
+  const hardware = /^\/proxmox\/(vm|lxc)\/[^/]+\/\d+\/hardware$/.exec(path);
+  if (method === 'PUT' && hardware) return has(hardware[1]==='vm'?'vm.edit':'containers.edit');
   const console = /^\/proxmox\/console\/(qemu|lxc)\/[^/]+\/[^/]+$/.exec(path);
   if (method === 'POST' && console) return canManageGuest(selection, console[1]);
   if (method === 'POST' && /^\/proxmox\/console\/node\/[^/]+$/.test(path)) return has('cluster.manage');
