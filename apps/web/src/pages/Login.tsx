@@ -11,7 +11,7 @@ const lockKey='iclusters_sign_in_until';
 const preset=themePresets.find(item=>item.id===appearanceDefaults.preset)!;
 const loginStyle={
  ...appearanceVariables(appearanceDefaults),
- '--app-theme-background':preset.background,
+ '--app-theme-background':'#f3f6fb',
  '--app-theme-surface':preset.surface
 } as React.CSSProperties;
 
