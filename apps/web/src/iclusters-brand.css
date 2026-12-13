@@ -70,36 +70,40 @@
 .iclusters-product-logo{background:#fff;border-radius:22%;object-fit:contain;box-sizing:border-box;box-shadow:0 1px 5px #10234425}
 .brand .brand-icon img,.login-page .login-logo img{filter:none}
 
-/* Sign-in has its own light palette. Leave the signed-in workspace preference intact. */
-:root[data-preset][data-theme] .login-page.login-light {
- color-scheme:light;--theme-text:#142843;--theme-muted:#50647c;--theme-input:white;
- --theme-border:#c5d3e2;--theme-surface:#fff;--theme-icon:#075bd8;
- --app-accent:#075bd8;--app-accent-fill:#075bd8;--app-accent-text:white;
- --app-theme-surface:white;--theme-highlight:#eaf3ff;
- background:#f3f6fb;color:var(--theme-text);
+/* Keep the default dark sign-in palette local to the signed-out screens. */
+.login-page.login-dark {
+ color-scheme:dark;
+ --theme-surface:var(--app-theme-surface);
+ --theme-link:var(--theme-icon);
+ --theme-control-border:var(--theme-border);
+ --input-bg:var(--theme-input);
+ --text:var(--theme-text);
+ --muted:var(--theme-muted);
+ --border:var(--theme-border);
 }
-:root[data-theme] .login-light :is(.login-card,.modal) {
- background:white!important;color:#142843!important;border:1px solid #d8e3ef;
- box-shadow:0 16px 44px #19375914;
+:root[data-preset][data-theme] .login-dark :is(.login-card,.modal) {
+ background:var(--theme-surface)!important;color:var(--theme-text)!important;
+ border:1px solid var(--theme-border);
+ box-shadow:0 16px 44px #0004;
 }
-.login-light .login-card{gap:16px;padding:28px clamp(16px,4vw,36px)}
-.login-light .login-logo img{width:80px;height:80px}
-.login-light .login-logo strong{font-size:32px}
-.login-light .brand-links a,.login-options button {color:#0757bd}
-.login-light .login-error{background:#fff1ee;color:#982f24;border:1px solid #f1b8ad;border-radius:10px;padding:12px}
+.login-dark .login-card{gap:16px;padding:28px clamp(16px,4vw,36px)}
+.login-dark .login-logo img{width:80px;height:80px}
+.login-dark .login-logo strong{font-size:32px}
+.login-dark .brand-links a,.login-options button {color:var(--theme-icon)}
+.login-dark .login-error{background:#392032;color:#ffd5d9;border:1px solid #9b5060;border-radius:10px;padding:12px}
 .login-options{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .login-options button{background:none;border:none;padding:6px 0;cursor:pointer;font-size:13px;font-weight:600}
 .login-options button:hover{text-decoration:underline}
-.login-light .login-options .login-remember span{font-size:13px}
-.login-light .modal{width:min(430px,100%)}
+.login-dark .login-options .login-remember span{font-size:13px}
+.login-dark .modal{width:min(430px,100%)}
 .recovery-form,.recovery-form label{display:grid;gap:10px;min-width:0}
 .recovery-form{gap:15px}
-.recovery-form p,.recovery-form small,.lock-notice p{margin:0;color:#465b73;line-height:1.5}
-.recovery-form code{background:#edf4fc;border-radius:9px;padding:12px;user-select:all;overflow-wrap:anywhere}
-.recovery-form strong{display:flex;gap:8px;align-items:center;color:#087345}
+.recovery-form p,.recovery-form small,.lock-notice p{margin:0;color:var(--theme-muted);line-height:1.5}
+.recovery-form code{background:var(--theme-input);border-radius:9px;padding:12px;user-select:all;overflow-wrap:anywhere}
+.recovery-form strong{display:flex;gap:8px;align-items:center;color:#77dba4}
 .pin-boxes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;position:relative}
 .pin-boxes input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:text}
-.pin-boxes b{display:grid;place-items:center;min-height:44px;font:600 21px monospace;border:1px solid #aabcd0;border-radius:8px}
-.pin-boxes:focus-within b{border-color:#075bd8;box-shadow:0 0 0 1px #075bd8}
-.lock-notice{display:grid;justify-items:center;text-align:center;gap:14px;color:#075bd8}
+.pin-boxes b{display:grid;place-items:center;min-height:44px;background:var(--theme-input);font:600 21px monospace;border:1px solid var(--theme-border);border-radius:8px}
+.pin-boxes:focus-within b{border-color:var(--theme-icon);box-shadow:0 0 0 1px var(--theme-icon)}
+.lock-notice{display:grid;justify-items:center;text-align:center;gap:14px;color:var(--theme-icon)}
 .lock-notice strong{font-size:36px;font-variant-numeric:tabular-nums}

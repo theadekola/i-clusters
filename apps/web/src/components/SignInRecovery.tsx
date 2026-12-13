@@ -40,8 +40,8 @@ export function SignInRecovery({initial,close,complete}:{initial:string;close:()
  }
  return <Modal open title="Reset password" onClose={close} closeDisabled={busy}>
   <form className="recovery-form" onSubmit={submit}>
-   {!ticket?<><p>Open the console of the VM or CT hosting i-Clusters. Run this command and enter your i-Clusters username when prompted.</p>
-    <code dir="ltr">sudo iclusters recovery-pin</code>
+   {!ticket?<><p>On the VM or CT hosting i-Clusters, run this command as root. If you use a sudo account, prefix it with sudo. Enter your i-Clusters username when prompted.</p>
+    <code dir="ltr">iclusters recovery-pin</code>
     <label>Username<input required autoComplete="username" value={username} maxLength={64} onChange={e=>setName(e.target.value)}/></label>
     <label>Temporary PIN
      <span className="pin-boxes" dir="ltr">
