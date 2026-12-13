@@ -699,3 +699,40 @@ test('updates wait for terminal and file transfer sessions to finish',async()=>{
   assert.equal(page.posts(),0);
  }finally{await page.close();}
 });
+
+test('exiting a page releases SSH with keepalive but a cached navigation preserves it',async()=>{
+ const closed=[];
+ const page=await mounted('components/SSHAccess.tsx',terminalProps,async(path,init)=>{
+  if(init?.method==='DELETE')closed.push([path,init.keepalive]);
+  return path.endsWith('/output')?new Response('{"closed":true}\n'):{};
+ });
+ try{
+  const leave=persisted=>page.dom.window.dispatchEvent(new page.dom.window.PageTransitionEvent('pagehide',{persisted}));
+  leave(true);
+  assert.deepEqual(closed,[]);
+  leave(false);
+  assert.deepEqual(closed,[['/ssh/session/fixture',true]]);
+ }finally{await page.close();}
+});
+
+test('the updater confirms a single disconnect and keeps unrelated sessions protected',async()=>{
+ const calls=[];
+ const page=await mounted('components/UpdateButton.tsx',{showLabel:true},async(path,init)=>{
+  if(init?.method==='DELETE'){calls.push([path,init.clusterProfile]);return {};}
+  return {enabled:true,available:true,state:'ready',activeConnections:calls.length?1:2,connections:calls.length?[]:[{id:'mine',mode:'sftp',target:'node:test'}]};
+ });
+ try{
+  await page.click(page.container.querySelector('button'));
+  const disconnect=()=>[...document.body.querySelectorAll('button')].find(b=>b.textContent==='Disconnect');
+  assert.match(document.body.textContent,/SFTP · node:test/);
+  page.dom.window.confirm=()=>false;
+  await page.click(disconnect());
+  assert.equal(calls.length,0);
+  page.dom.window.confirm=()=>true;
+  await page.click(disconnect());
+  assert.deepEqual(calls,[['/ssh/session/mine','default']]);
+  assert.equal(disconnect(),undefined);
+  assert.match(document.body.textContent,/Active connections: 1/);
+  assert.equal(document.body.querySelector('.modal-actions .primary').disabled,true);
+ }finally{await page.close();}
+});
