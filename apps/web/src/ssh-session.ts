@@ -1,8 +1,30 @@
 import {useEffect} from 'react';
 import {api} from './api';
 const owners=new Map<string,{count:number;timer?:ReturnType<typeof setTimeout>}>();
+async function disconnect(id:string,retry=true){
+ try{await api(`/ssh/session/${id}`,{method:'DELETE',keepalive:true});}
+ catch(error:any){
+  if(error.status!==404){
+   if(retry&&(!error.status||error.status>=500))setTimeout(()=>{if(!owners.has(id))void disconnect(id,false);},1000);
+   return;
+  }
+ }
+ window.dispatchEvent(new window.Event('iclusters-session-closed'));
+}
+// Normal unmount effects may never run on refresh or browser exit. Keep
+// sessions alive when the browser caches a page for back/forward navigation.
+function leavePage(event:PageTransitionEvent){
+ if(event.persisted)return;
+ for(const [id,entry] of owners){
+  clearTimeout(entry.timer);
+  void disconnect(id,false);
+ }
+ owners.clear();
+ window.removeEventListener('pagehide',leavePage);
+}
 // Defer final release so React's development effect replay can retain the session.
 export function retainSSHSession(id:string){
+ if(!owners.size)window.addEventListener('pagehide',leavePage);
  let entry=owners.get(id);
  if(!entry){entry={count:0};owners.set(id,entry);}
  clearTimeout(entry.timer);entry.count++;
@@ -10,7 +32,11 @@ export function retainSSHSession(id:string){
  return ()=>{
   if(released)return;released=true;
   if(--entry!.count===0)entry!.timer=setTimeout(()=>{
-   if(entry!.count===0){owners.delete(id);api(`/ssh/session/${id}`,{method:'DELETE'}).catch(()=>{});}
+   if(entry!.count===0&&owners.get(id)===entry){
+    owners.delete(id);
+    if(!owners.size)window.removeEventListener('pagehide',leavePage);
+    void disconnect(id);
+   }
   },0);
  };
 }

@@ -71,6 +71,10 @@ test('a private broker keeps the same SSH channel through API replacement and re
  const connected=await (await call('ssh/connect',{...target,fingerprint:probe.fingerprint,username:'user',password:'fixture'})).json();
  assert.ok(connected.id,connected.error);
  const path='ssh/session/'+connected.id;
+ assert.deepEqual(await brokerCall('count','user','first'),{count:1,connections:[{id:connected.id,mode:'shell',target:target.target}]});
+ for(const [user,login] of [['user','other'],['other','first'],[]]){
+  assert.deepEqual(await brokerCall('count',user,login),{count:1,connections:[]});
+ }
  assert.equal((await call('updates',{revision:'invalid'})).status,409);
  const read=async cursor=>{
   const response=await call(path+'/output',undefined,{'X-IClusters-Output-Cursor':String(cursor)});

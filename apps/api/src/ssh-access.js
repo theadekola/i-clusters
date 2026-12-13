@@ -154,10 +154,19 @@ export async function openGuestUpdate(id,user,loginId,resolveHost){
 }
 // Used only to assign transport rate limits. The route still checks the current user and role.
 export const localSession=id=>sessions.has(id);
-export function activeShellCount(){
+// Counting must not touch a session or extend its idle deadline. Keep the
+// global install guard, but only expose handles usable by this login.
+export function activeShellStatus(user,login){
  let count=0;
- for(const session of sessions.values())if(!session.closed&&!shellExpired(session))count++;
- return count;
+ const connections=[];
+ for(const [id,s] of sessions){
+  if(s.closed||shellExpired(s))continue;
+  count++;
+  if(user&&login&&s.user===user&&s.sessionId===login&&!s.updateChannel){
+   connections.push({id,mode:s.mode,target:s.target});
+  }
+ }
+ return {count,connections};
 }
 export function openShellOwner(id){
  const session=sessions.get(id);

@@ -1,6 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
-import {connectSSH,closeSessionAccess,openShellOwner,activeShellCount,closeShell} from './ssh-access.js';
+import {connectSSH,closeSessionAccess,openShellOwner,activeShellStatus,closeShell} from './ssh-access.js';
 import {shellAction} from './shell-transport.js';
 import {sshKeyFingerprint} from './ssh-host-trust.js';
 
@@ -12,7 +12,7 @@ app.post('/',async(req,res)=>{
  const {action,user,login,profile,params}=req.body;
  const owner=JSON.stringify([profile,user]);
  try{
-  if(action==='count')return res.json({count:activeShellCount()});
+  if(action==='count')return res.json(activeShellStatus(owner,login));
   if(action==='revoke'){
    closeSessionAccess(owner,login);
    return res.json({ok:true});
