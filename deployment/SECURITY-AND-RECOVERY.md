@@ -6,6 +6,12 @@ Each signed-in user can open Settings → Security → Account security and sele
 
 The session list allows users to revoke their own devices. Revocation also closes associated SSH sessions and grants. Browser refresh credentials use an HttpOnly, Secure, SameSite cookie. Use the HTTPS controller endpoint, not plain HTTP. Remember this device retains the original fixed ten-day deadline; refreshing credentials does not extend it. Authenticator secrets and Docker operation checkpoints require the original JWT_SECRET. Preserve that key in encrypted backups.
 
+For a forgotten password, open **Forgot password?** on the HTTPS sign-in page. On the private console of the i-Clusters controller VM or CT, run `sudo iclusters recovery-pin` (omit `sudo` as root). Enter the account username at the prompt. Use the six-character PIN only on your own controller. Never send it to support.
+
+The PIN expires after ten minutes, five incorrect entries or replacement. Verification exchanges it for a single-use, five-minute reset session. Changing the password revokes sessions and remembered devices and keeps MFA enabled. Use the new password to sign in again.
+
+Eleven incorrect passwords from one source within successive 15-minute inactivity windows pause password sign-in for that source for five minutes. A successful password clears the count. The API holds these counters in memory, so restarting it clears them. Users behind the same address can share the pause.
+
 A root administrator with host-console access can run `iclusters recover-account USERNAME` to reset a password without putting it into shell arguments. Add `--reset-mfa` only for an approved account recovery. This invalidates all sessions and records the recovery in the audit log.
 
 ## Installation and screen behavior

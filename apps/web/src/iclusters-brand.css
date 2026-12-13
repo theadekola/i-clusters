@@ -10,12 +10,6 @@
   background:var(--app-theme-background);
   color:var(--theme-text);
 }
-.login-page.sign-in-background {
-  background:url("/assets/brands/iclusters-wave-background.webp") center / 100% 100% no-repeat, var(--app-theme-background);
-}
-@media (forced-colors:active) {
-  .login-page.sign-in-background{background:Canvas}
-}
 .login-page .login-card{width:min(480px,100%);padding:34px 40px 26px;gap:20px;background:var(--theme-surface);border:1px solid var(--theme-border);border-radius:26px;box-shadow:0 0 0 1px color-mix(in srgb,var(--app-accent) 5%,transparent),0 30px 90px #0006;backdrop-filter:blur(16px)}
 .login-page .login-logo{display:flex;flex-direction:column;justify-content:center;gap:6px;margin:0;text-align:center}
 .login-page .login-logo img{width:100px;height:100px;object-fit:contain;filter:drop-shadow(0 7px 15px color-mix(in srgb,var(--app-accent) 15%,transparent))}
@@ -75,3 +69,41 @@
 /* Product identity only: the white artwork stays white in every palette. */
 .iclusters-product-logo{background:#fff;border-radius:22%;object-fit:contain;box-sizing:border-box;box-shadow:0 1px 5px #10234425}
 .brand .brand-icon img,.login-page .login-logo img{filter:none}
+
+/* Keep the default dark sign-in palette local to the signed-out screens. */
+.login-page.login-dark {
+ color-scheme:dark;
+ --theme-surface:var(--app-theme-surface);
+ --theme-link:var(--theme-icon);
+ --theme-control-border:var(--theme-border);
+ --input-bg:var(--theme-input);
+ --text:var(--theme-text);
+ --muted:var(--theme-muted);
+ --border:var(--theme-border);
+}
+:root[data-preset][data-theme] .login-dark :is(.login-card,.modal) {
+ background:var(--theme-surface)!important;color:var(--theme-text)!important;
+ border:1px solid var(--theme-border);
+ box-shadow:0 16px 44px #0004;
+}
+.login-dark .login-card{gap:16px;padding:28px clamp(16px,4vw,36px)}
+.login-dark .login-logo img{width:80px;height:80px}
+.login-dark .login-logo strong{font-size:32px}
+.login-dark .brand-links a,.login-options button {color:var(--theme-icon)}
+.login-dark .login-error{background:#392032;color:#ffd5d9;border:1px solid #9b5060;border-radius:10px;padding:12px}
+.login-options{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.login-options button{background:none;border:none;padding:6px 0;cursor:pointer;font-size:13px;font-weight:600}
+.login-options button:hover{text-decoration:underline}
+.login-dark .login-options .login-remember span{font-size:13px}
+.login-dark .modal{width:min(430px,100%)}
+.recovery-form,.recovery-form label{display:grid;gap:10px;min-width:0}
+.recovery-form{gap:15px}
+.recovery-form p,.recovery-form small,.lock-notice p{margin:0;color:var(--theme-muted);line-height:1.5}
+.recovery-form code{background:var(--theme-input);border-radius:9px;padding:12px;user-select:all;overflow-wrap:anywhere}
+.recovery-form strong{display:flex;gap:8px;align-items:center;color:#77dba4}
+.pin-boxes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;position:relative}
+.pin-boxes input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:text}
+.pin-boxes b{display:grid;place-items:center;min-height:44px;background:var(--theme-input);font:600 21px monospace;border:1px solid var(--theme-border);border-radius:8px}
+.pin-boxes:focus-within b{border-color:var(--theme-icon);box-shadow:0 0 0 1px var(--theme-icon)}
+.lock-notice{display:grid;justify-items:center;text-align:center;gap:14px;color:var(--theme-icon)}
+.lock-notice strong{font-size:36px;font-variant-numeric:tabular-nums}
