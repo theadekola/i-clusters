@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.1
+
+See the [release notes](docs/releases/v1.0.1.md).
+
 Developed by **The Adekola Team**.
 
 ## Changes on main

@@ -403,5 +403,8 @@ body,.app-shell,.main-shell{min-inline-size:0;max-inline-size:100%}
 .modal.modal .modal-head>.icon-btn{flex-shrink:0}
 @media(max-height:600px){.modal.modal{scroll-padding-block:12px}}
 
-.ssh-connection-form .ssh-host-status,.ssh-connection-form .ssh-trust-review{display:flex;flex-direction:column;align-items:flex-start;gap:.75rem}
+.ssh-connection-form .ssh-host-status{display:flex;flex-flow:row wrap;align-items:center;gap:.5rem .875rem}
+.ssh-connection-form .ssh-host-status>button{flex:none}
+.ssh-connection-form .ssh-host-status>.ssh-trust-review{flex-basis:100%}
+.ssh-connection-form .ssh-trust-review{display:flex;flex-direction:column;align-items:flex-start;gap:.75rem}
 .ssh-connection-form .ssh-trust-review label{width:100%}

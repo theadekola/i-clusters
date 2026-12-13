@@ -19,7 +19,7 @@ type Report={driveSnapshotRequired?:boolean;enabled:boolean;host:string|null;hos
 const ranges=[['day','Last 24 hours'],['week','Last 7 days'],['month','Last 30 days']];
 
 
-export default function TemperatureReports({role,power=false}:{role?:string;power?:boolean}){
+export default function TemperatureReports({role,power=false,onCloseAlerts}:{role?:string;power?:boolean;onCloseAlerts?:()=>void}){
  const [host,setHost]=useState(''),[period,setPeriod]=useState('day'),[system,setSystem]=useState(''),[drive,setDrive]=useState('');
  const [diagnosticsOpen,setDiagnosticsOpen]=useState(false);
  const [maintenance,setMaintenance]=useState<ConnectionAction|'update'|null>(null);
@@ -44,8 +44,10 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  const diagnostics=useApi<{connector:string;hardware:{manufacturer:string;model:string;cpu:string;tools:Record<string,boolean>;sensorDrivers?:string[];cpuDriver?:string|null;cpuDriverAvailable?:boolean}|null;identity:{current:{manufacturer:string;model:string;cpu:string;observedAt:string};previous:{manufacturer:string;model:string;cpu:string;observedAt:string}|null}|null;checks:{key:string;status:string;detail:string|number}[];lastSeen:string|null;update:{available?:boolean;version:number;revision:string}|null;monitoringOnly:boolean}|null>(!power&&selected?'/monitoring/temperatures/diagnostics?'+new URLSearchParams({node:selected.name}):null,null,60000);
 
  const ssh=useApi<{host:string;port:number;observed:string|null;expected:string[];status:string}|null>(!power&&role==='owner'&&selected&&!selected.registeredOnly&&diagnosticsOpen?'/monitoring/temperatures/ssh-identity?'+new URLSearchParams({node:selected.name}):null,null,0);
- const alertPolicy=useApi<AlertPolicy|null>(!power&&role==='owner'?'/monitoring/temperatures/alerts':null,null,0);
+ const alertPolicy=useApi<AlertPolicy|null>(!power&&role==='owner'&&onCloseAlerts?'/monitoring/temperatures/alerts':null,null,0);
  const alertForm=alertDraft||alertPolicy.data;
+ const [alertError,setAlertError]=useState('');
+ function closeAlerts(){setAlertDraft(null);setAlertError('');onCloseAlerts?.()}
  const backups=useApi<{backups:{id:string;bytes:number;createdAt:string}[]}|null>(!power&&role==='owner'&&diagnosticsOpen?'/monitoring/temperatures/recovery-backups':null,null,0);
  const retention=useApi<{days:number;keep:number;eligible:{id:string;bytes:number;createdAt:string}[]}|null>(!power&&role==='owner'&&diagnosticsOpen&&Number.isInteger(retentionDays)&&retentionDays>=7&&retentionDays<=3650&&Number.isInteger(retentionKeep)&&retentionKeep>=1&&retentionKeep<=100?'/monitoring/temperatures/recovery-backups/retention?'+new URLSearchParams({days:String(retentionDays),keep:String(retentionKeep)}):null,null,0);
  const inspectedBackup=useApi<{id:string;samples:number;agents:number;firstSeen:number|null;lastSeen:number|null}|null>(!power&&role==='owner'&&diagnosticsOpen&&backupId?'/monitoring/temperatures/recovery-backups/'+encodeURIComponent(backupId):null,null,0);
@@ -74,9 +76,9 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
  }
  async function saveAlertPolicy(){
   if(!alertForm)return;
-  setBusy(true);setError('');
-  try{await api('/monitoring/temperatures/alerts',{method:'PUT',body:JSON.stringify(alertForm)});await alertPolicy.refresh();setAlertDraft(null);}
-  catch(e:any){setError(e.message)}finally{setBusy(false)}
+  setBusy(true);setAlertError('');
+  try{await api('/monitoring/temperatures/alerts',{method:'PUT',body:JSON.stringify(alertForm)});alertPolicy.setData(alertForm);closeAlerts();void alertPolicy.refresh();}
+  catch(e:any){setAlertError(e.message)}finally{setBusy(false)}
  }
  async function replaceTrust(){
   if(!selected||!ssh.data||ssh.data.status!=='changed'||!trustApproved||trustPin.trim()!==ssh.data.observed)return;
@@ -135,12 +137,19 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
    {!power&&role==='owner'&&selected?.paired===false&&!selected.pairingConflict&&oldConnectors.length>0&&<Card><h3>Recover a renamed node</h3><p>Select the previous offline connector only if this is its verified replacement.</p><label>Previous connector<select value={previousAgent} onChange={e=>setPreviousAgent(e.target.value)}><option value="">Select connector</option>{oldConnectors.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label><button type="button" className="btn secondary" disabled={!previousAgent} onClick={()=>{setRecoveryId(previousAgent);setSetupNode(selected.name)}}>Recover existing connector</button></Card>}
    {!power&&role==='owner'&&selected&&(selected.recoveryPending||selected.recoveryExpired)&&<Card><h3>Pending connector recovery</h3><p>{selected.recoveryExpired?'Recovery credential expired.':'Recovery credential is awaiting a heartbeat.'} {selected.recoveryExpiresAt?new Date(selected.recoveryExpiresAt).toLocaleString():''}</p><label><input type="checkbox" checked={recoveryApproved} onChange={e=>setRecoveryApproved(e.target.checked)}/> Approve cancellation of the pending recovery credential</label><button type="button" className="btn secondary" disabled={busy||!recoveryApproved||window.location.protocol!=='https:'} onClick={cancelRecovery}>Cancel recovery</button></Card>}
    {selected&&selected.paired!==false&&(!selected.online||selected.version<11)&&<p role="status">{!selected.online?'Connector offline. Showing retained readings.':'Update this connector to collect temperatures.'} {!power&&role==='owner'&&<><Link to="/settings?tab=Connections">Manage existing connector</Link>{!selected.online&&!selected.registeredOnly&&!selected.recoveryExpired&&<button type="button" className="btn secondary" onClick={()=>{setRecoveryId(selected.id);setSetupNode(selected.recoveryHostname||selected.name)}}>{selected.recoveryPending?'Resume pending recovery':'Recover missing connector'}</button>}</>}</p>}
-   {!power&&role==='owner'&&alertForm&&<Card><h3>Temperature alerts</h3><p className="muted">Optional cluster-wide thresholds in Celsius. Check each device's manufacturer limits before enabling. Missing or stale readings cannot resolve an alert.</p>
-   <div className="form-grid"><label><input type="checkbox" checked={alertForm.enabled} onChange={e=>setAlertDraft({...alertForm,enabled:e.target.checked})}/> Enable temperature alerts</label>
+   {!power&&role==='owner'&&onCloseAlerts&&<Modal open portal title="Temperature alerts" closeDisabled={busy} onClose={closeAlerts}>
+   <div className="temperature-alert-editor">
+   {(alertError||alertPolicy.error)&&<p role="alert" className="error">{alertError||alertPolicy.error}</p>}
+   {!alertForm&&alertPolicy.loading&&<p role="status">Loading readings…</p>}
+   {alertForm&&<><p className="muted">Optional cluster-wide thresholds in Celsius. Check each device's manufacturer limits before enabling. Missing or stale readings cannot resolve an alert.</p>
+   <label className="alert-switch"><input type="checkbox" checked={alertForm.enabled} onChange={e=>setAlertDraft({...alertForm,enabled:e.target.checked})}/> Enable temperature alerts</label>
+   <div className="temperature-limits">
    <label>System limit (°C)<input type="number" min="40" max="110" step="1" value={alertForm.system} onChange={e=>setAlertDraft({...alertForm,system:Number(e.target.value)})}/></label>
    <label>Drive limit (°C)<input type="number" min="30" max="90" step="1" value={alertForm.drive} onChange={e=>setAlertDraft({...alertForm,drive:Number(e.target.value)})}/></label>
    {selected&&selected.paired!==false&&report?.sensors.filter(s=>s.kind!=='power'&&/^[a-f0-9]{64}$/.test(s.id)).map(sensor=><label key={sensor.id}>{sensor.label}<input aria-label={'Temperature threshold: '+sensor.label} type="number" step="1" min={sensor.kind==='system'?40:30} max={sensor.kind==='system'?110:90} placeholder="Use default" value={alertForm.overrides?.find(row=>row.agent===selected.id&&row.kind===sensor.kind&&row.sensor===sensor.id)?.limit??''} onChange={e=>setOverride(sensor,e.target.value)}/></label>)}
-   <button className="btn secondary" type="button" disabled={busy||!alertDraft||(alertForm.overrides||[]).some(row=>!Number.isInteger(row.limit)||row.limit<(row.kind==='system'?40:30)||row.limit>(row.kind==='system'?110:90))||!Number.isInteger(alertForm.system)||alertForm.system<40||alertForm.system>110||!Number.isInteger(alertForm.drive)||alertForm.drive<30||alertForm.drive>90} onClick={saveAlertPolicy}>Save alert settings</button></div></Card>}
+   </div>
+   <button className="btn primary" type="button" disabled={busy||!alertDraft||(alertForm.overrides||[]).some(row=>!Number.isInteger(row.limit)||row.limit<(row.kind==='system'?40:30)||row.limit>(row.kind==='system'?110:90))||!Number.isInteger(alertForm.system)||alertForm.system<40||alertForm.system>110||!Number.isInteger(alertForm.drive)||alertForm.drive<30||alertForm.drive>90} onClick={saveAlertPolicy}>Save alert settings</button></>}
+   </div></Modal>}
    {!power&&selected&&<div className="performance-charts thermal-summary">{(['system','drive'] as const).map(kind=>{
     const fresh=(report?.sensors||[]).filter(s=>s.kind===kind&&s.latest!==null&&report?.enabled&&selected.online&&!selected.registeredOnly&&Math.abs(Date.now()-s.lastSeen)<=180000);
     const snapshots=kind==='drive'?(fallback.data?.readings||[]).filter(s=>s.latest!==null&&s.lastSeen!==null&&Date.now()-s.lastSeen<=180000):[];
@@ -163,7 +172,7 @@ export default function TemperatureReports({role,power=false}:{role?:string;powe
        <thead><tr><th scope="col">Sensor</th><th scope="col">Latest reading</th><th scope="col">Last updated</th></tr></thead>
        <tbody>{readings.map(reading=><tr key={reading.id}>
          <th scope="row"><button className="btn secondary" type="button" aria-pressed={series?.id===reading.id} onClick={()=>selectSensor(reading.id)}>{reading.label}</button></th>
-         <td>{display(reading.latest)}{(!report?.enabled||!selected?.online||selected.registeredOnly||Date.now()-reading.lastSeen>180000)?' (stale)':''}</td><td>{new Date(reading.lastSeen).toLocaleString()}</td>
+         <td>{display(reading.latest)}{(!report?.enabled||!selected?.online||selected.registeredOnly||Date.now()-reading.lastSeen>180000)?' (stale)':''}</td><td>{Number.isFinite(reading.lastSeen)?new Date(reading.lastSeen).toLocaleString():'—'}</td>
        </tr>)}</tbody>
      </table></div>}
      {series?<><label>Sensor <select value={series.id} onChange={e=>selectSensor(e.target.value)}>{report?.sensors?.filter(s=>s.kind===kind).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>

@@ -8,4 +8,4 @@ Existing installations update with `sudo iclusters update`. Repository location,
 
 First-use owner registration, remembered sessions, password visibility and account security remain supported. The sign-in support link opens the support site. It does not claim to provide an in-application password reset or access-request workflow.
 
-The transparent application mark was prepared from the supplied logo using the image tool, preserving its four nodes, layered diamond and blue/cyan palette. Prompt: remove only the white background, preserve the original geometry and highlights, no lettering or new objects, center on a transparent square canvas. PNG icon sizes are 180, 192 and 512 pixels.
+The application mark preserves the supplied four nodes, layered diamond and blue/cyan palette on an opaque white background with a small inset. The bundled 192px logo is used for login, navigation and About; CSS rounds its corners in the interface. PNG icon sizes are 180, 192 and 512 pixels; the operating system applies its own Home Screen mask. The white background is independent of the selected appearance.

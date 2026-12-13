@@ -12,7 +12,7 @@ const sections:Record<string,{name:string;tabs?:string[]}>= {
  '/storage':{name:'Storage',tabs:storageTabs},
  '/network':{name:'Network',tabs:['Network Map','Interfaces','Devices','Routing','DNS','Docker Networks']},
  '/backups':{name:'Backups',tabs:['Backup Jobs','Backup Archives','Restore Points','Schedules','Retention Policies','Destinations','Reports']},
- '/monitoring':{name:'Monitoring',tabs:['Overview','Performance Reports','Network Traffic','Backup Trends','Temperatures','Provider Jobs','Hardware & Diagnostics']},
+ '/monitoring':{name:'Monitoring',tabs:['Overview','Performance Reports','Network Traffic','Backup Trends','Temperatures']},
  '/alerts':{name:'Alerts',tabs:['Active Alerts','Alert History','Alert Rules']},
  '/users':{name:'Users',tabs:['Accounts','Audit Logs']},
  '/settings':{name:'Settings',tabs:settingsTabs},

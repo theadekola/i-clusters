@@ -47,7 +47,7 @@ if [[ $snapshotter == native ]]; then
   guest sh -c 'umask 077; printf "%s\n" "$1" > /etc/docker/daemon.json' sh \
     '{"features":{"containerd-snapshotter":true},"storage-driver":"native"}'
 fi
-guest env DEBIAN_FRONTEND=noninteractive bash /root/install.sh </dev/null
+guest env DEBIAN_FRONTEND=noninteractive bash /root/install.sh --development </dev/null
 guest git -C /opt/i-clusters rev-parse HEAD | grep -Fx "$(git rev-parse HEAD)"
 guest grep -Fx 'URIs: https://download.docker.com/linux/debian' /etc/apt/sources.list.d/docker.sources
 guest docker compose version
@@ -60,7 +60,7 @@ verify() {
   guest sh -ec '
     cd /opt/i-clusters
     systemctl is-active --quiet i-clusters.service
-    test "$(docker compose ps --status running --services | sort | paste -sd,)" = api,caddy,postgres,redis,web
+    test "$(docker compose ps --status running --services | sort | paste -sd,)" = api,caddy,postgres,redis,terminal,web
     origin=$(sed -n "s/^WEB_ORIGIN=//p" .env)
     curl -fsS --cacert secrets/ca/controller-ca.pem "$origin/api/health" | python3 -c "import json,sys; assert json.load(sys.stdin)[\"ok\"]"
     iclusters status

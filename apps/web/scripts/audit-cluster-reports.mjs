@@ -16,7 +16,7 @@ const sections={
  '/storage':['Storage Pools','Configuration','Disks','Datasets / Volumes','Snapshots','Shares'],
  '/network':['Network Map','Interfaces','Devices','Routing','DNS','Docker Networks'],
  '/backups':['Backup Jobs','Backup Archives','Restore Points','Schedules','Retention Policies','Destinations','Reports'],
- '/monitoring':['','Performance Reports','Network Traffic','Backup Trends','Temperatures','Provider Jobs','Hardware & Diagnostics'],
+ '/monitoring':['','Performance Reports','Network Traffic','Backup Trends','Temperatures'],
  '/alerts':['Active Alerts','Alert History','Alert Rules'],
  '/tools/shell':[''],'/tools/sftp':[''],'/users':['','Audit Logs'],
  '/settings':['General','Connections','Integrations','Appearance','About']

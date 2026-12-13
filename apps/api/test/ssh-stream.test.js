@@ -10,3 +10,21 @@ test('replacement reader, client disconnect and renewal release only their own s
 test('slow output consumers disconnect before draining unread data beyond bounded response backlog',()=>{
  const s={output:'keep for reconnect',closed:false},r=new Response();r.writableLength=1048577;streamShellOutput({},r,s);assert.equal(r.destroyed,true);assert.equal(s.output,'keep for reconnect');assert.equal(s.onOutput,null);
 });
+
+test('bounded replay signals a gap and preserves surrogate pairs across frame boundaries',async()=>{
+ const {appendShellOutput}=await import('../src/ssh-stream.js');
+ const session={output:'',closed:false};
+ const text='x'.repeat(65535)+'😀'+'z'.repeat(196607);
+ appendShellOutput(session,'dropped'+text);
+ const response=new Response();
+ streamShellOutput(null,response,session,{cursor:'0'});
+ assert.equal(response.frames[0].gap,true);
+ assert.equal(response.frames[0].output.length,65535);
+ assert.equal(response.frames.map(frame=>frame.output).join(''),text);
+ const next=new Response();
+ streamShellOutput(null,next,session,{cursor:String(response.frames.at(-1).cursor)});
+ assert.equal(next.frames.length,0);
+ appendShellOutput(session,'next');
+ assert.equal(next.frames[0].output,'next');
+ session.releaseOutput();
+});

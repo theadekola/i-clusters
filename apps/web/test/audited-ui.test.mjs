@@ -927,8 +927,8 @@ test('Monitoring places its summary before navigation and keeps diagnostics rest
   const actions=page.container.querySelector('.monitoring-actions');assert.ok(actions);
   const tabs=page.container.querySelector('nav[aria-label="Monitoring"]'),summary=page.container.querySelector('.monitor-stats');
   assert.ok(actions.compareDocumentPosition(summary)&4);assert.ok(summary.compareDocumentPosition(tabs)&4);
-  assert.ok(tabs.querySelector('a[href="/monitoring?tab=Provider%20Jobs"]'));
-  assert.equal(Boolean(tabs.querySelector('a[href="/monitoring?tab=Hardware%20%26%20Diagnostics"]')),role==='owner');
+  assert.equal(tabs.querySelectorAll('a').length,5);
+  assert.doesNotMatch(tabs.textContent,/Provider Jobs|Hardware & Diagnostics/);
   assert.ok([...tabs.querySelectorAll('a')].some(a=>a.textContent==='Temperatures'));assert.ok(button(actions,'Customize'));assert.ok(actions.querySelector('[aria-label="Refresh monitoring"]'));
   assert.equal(page.container.querySelector('.page-header>div:first-child a'),null);
  }finally{await page.close();}}
@@ -941,13 +941,16 @@ test('Collapsed navigation retains accessible names and hover labels',async()=>{
  }finally{await page.close();}
 });
 test('About identifies the source release and links its verification to the recorded run',async()=>{
- const page=await mounted('components/AboutSettings.tsx',{data:{system:{version:'1.0.0',revision:'abcdef123456'}},owner:false,search:''},async()=>({}));try{
-  assert.ok(page.container.textContent.includes('Source release'));
+ const page=await mounted('components/AboutSettings.tsx',{data:{system:{version:'1.0.0',revision:'abcdef123456',updatePinned:true,updateChannel:'development'}},owner:false,search:''},async()=>({}));try{
+  assert.ok(page.container.textContent.includes('Release channelSource release'));
+  assert.ok(page.container.textContent.includes('Update sourcePinned revision'));
   const evidence=page.container.querySelector('a[href="https://github.com/theadekola/i-clusters/commit/abcdef123456/checks"]');
   assert.match(evidence.textContent,/Installed revision checks/);
   assert.match(evidence.textContent,/abcdef123456/);
   assert.ok(page.container.textContent.includes('Not embedded in this build'));
   await page.render({data:{system:{version:'1.0.0'}},owner:false,search:''});
+  assert.ok(page.container.textContent.includes('Release channelNot reported'));
+  assert.ok(page.container.textContent.includes('Update sourceNot reported'));
   assert.ok(page.container.querySelector('a[href="https://github.com/theadekola/i-clusters/actions/workflows/checks.yml"]')?.textContent.includes('Release verification history'));
   assert.equal(page.container.querySelector('a[href*="/commit/"]'),null);
  }finally{await page.close();}
@@ -1089,13 +1092,14 @@ test('restore uses a numeric stepper, suggests a free ID and blocks occupied IDs
 
 test('changed SSH key requires explicit replacement and a fresh fingerprint check',async()=>{
  const host='192.0.2.101',oldKey='SHA256:'+'A'.repeat(43),newKey='SHA256:'+'B'.repeat(43);
- let replaced=false,probes=0;
+ let revoked=false,replaced=false,probes=0;
  const page=await mounted('components/SSHAccess.tsx',{target:'vm:pve1:101',host,onConnected:()=>{}},async(path,init)=>{
   if(path==='/ssh/fingerprint'){
    probes++;
    if(replaced)return {fingerprint:newKey};
    throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_host_key_changed',host,port:22,expected:[oldKey],canReplace:true}});
   }
+  if(path==='/ssh/host-trust/revoke'){assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],confirm:true});revoked=true;return {ok:true};}
   assert.equal(path,'/ssh/host-trust/replace');
   assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],verifiedFingerprint:newKey,confirm:true});
   replaced=true;return {ok:true};
@@ -1105,13 +1109,69 @@ test('changed SSH key requires explicit replacement and a fresh fingerprint chec
   await waitForProbe();
   assert.equal(button(page.container,'Retry SSH verification'),undefined);
   await page.click(button(page.container,'Revoke SSH verification'));
-  assert.equal(replaced,false);
+  assert.equal(revoked,true);assert.equal(replaced,false);
   assert.equal(button(page.container,'Verify and replace').disabled,true);
+  assert.equal(page.container.querySelector('[role=alert]'),null);
+  assert.deepEqual([...page.container.querySelectorAll('.ssh-dialog-footer button')].map(el=>el.textContent),['Verify and replace','Cancel','Connect']);
   const input=page.container.querySelector('.ssh-trust-review input');
-  await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,newKey);input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
+  await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,'256 '+newKey+' root@host (ED25519)');input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
   await page.click(button(page.container,'Verify and replace'));
   await waitForProbe();
   assert.equal(replaced,true);assert.equal(probes,2);
   assert.equal(button(page.container,'Connect').disabled,false);
+ }finally{await page.close();}
+});
+
+test('Temperature reports combine jobs and power with role-aware dialogs',async()=>{
+ for(const role of ['owner','admin','viewer']){
+  const calls=[],base=monitoringRedesignApi(monitoringRedesignFixture(),role,calls);
+  const page=await mounted('pages/Monitoring.tsx',{},async(p,init)=>{
+   if(p==='/monitoring/temperatures/alerts')return {enabled:false,system:85,drive:65};
+   if(p.startsWith('/monitoring/temperatures?'))return {enabled:true,hosts:[],sensors:[],series:[]};
+   return base(p,init);
+  });
+  try{
+   const root=page.container,doc=page.dom.window.document;
+   await page.click(root.querySelector('a[href="/monitoring?tab=Temperatures"]'));
+   assert.match(root.textContent,/TrueNAS Jobs/);
+   assert.equal(root.textContent.includes('Node power'),role!=='viewer');
+   assert.equal(calls.some(c=>c.p.startsWith('/operations/power')),role!=='viewer');
+   assert.equal(doc.querySelector('.temperature-limits'),null);
+   for(const [label,allowed,selector] of [
+    ['Temperature alerts',role==='owner','.temperature-limits'],
+    ['Hardware & Diagnostics',role!=='viewer','.operational-panel'],
+    ['Proxmox Tasks',true,'.proxmox-task-report']
+   ]){
+    const trigger=button(root,label);
+    assert.equal(!!trigger,allowed,label);
+    if(!allowed)continue;
+    await page.click(trigger);
+    const dialog=doc.querySelector('[role=dialog]');
+    assert.ok(dialog?.querySelector(selector),label);
+    await page.click(dialog.querySelector('[aria-label="Close dialog"]'));
+    assert.equal(doc.querySelector('[role=dialog]'),null);
+   }
+  }finally{await page.close()}
+ }
+});
+
+test('SSH retries an unavailable pinned host without revoking its key',async()=>{
+ const host='192.0.2.101',fingerprint='SHA256:'+'A'.repeat(43);
+ let calls=0;
+ const page=await mounted('components/SSHAccess.tsx',{target:'vm:pve1:101',host,onConnected(){}},async path=>{
+  assert.equal(path,'/ssh/fingerprint');
+  if(++calls===1)throw Object.assign(Error('SSH unavailable'),{body:{code:'ssh_connection_unavailable',host,port:22,expected:[fingerprint],canReplace:true}});
+  return {fingerprint};
+ },false,'SSHLogin');
+ try{
+  const wait=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,350));});
+  await wait();
+  assert.equal(button(page.container,'Revoke SSH verification'),undefined);
+  assert.ok(button(page.container,'Connect').disabled);
+  await page.click(button(page.container,'Refresh'));
+  await wait();
+  assert.equal(calls,2);
+  assert.equal(button(page.container,'Connect').disabled,false);
+  assert.equal(page.container.querySelector('[role=alert]'),null);
  }finally{await page.close();}
 });

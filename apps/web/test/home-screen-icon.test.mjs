@@ -18,3 +18,9 @@ test('manifest icons are real PNGs with version hashes and a stable installation
 test('diagnostic and offline pages also identify the Home Screen logo',()=>{
  for(const name of ['connection-check.html','sw.js']){const source=fs.readFileSync(new URL(name,publicPath),'utf8');assert.match(source,/rel="apple-touch-icon" sizes="180x180" type="image\/png" href="\/apple-touch-icon.png\?v=/);}
 });
+
+test('product artwork uses opaque RGB PNGs and the bundled logo matches the 192px icon',()=>{
+ const logo=fs.readFileSync(new URL('../src/product-logo.ts',import.meta.url),'utf8');
+ for(const size of [180,192,512]){const png=fs.readFileSync(new URL('assets/iclusters-'+size+'.png',publicPath));assert.equal(png[24],8);assert.equal(png[25],2,'opaque RGB logo');if(size===192)assert.ok(logo.includes(png.toString('base64')));}
+ const css=fs.readFileSync(new URL('../src/iclusters-brand.css',import.meta.url),'utf8');assert.match(css,/\.iclusters-product-logo\{background:#fff;border-radius:22%/);
+});

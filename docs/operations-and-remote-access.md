@@ -4,7 +4,7 @@ The i-Clusters source release includes the following operations and remote-acces
 
 ## Hardware and power
 
-Open **Monitoring → Hardware & Diagnostics**. Update paired node connectors to version 7 through **Settings → Connections → Update Connector**. The connector collects SMART health and local Network UPS Tools readings in a background cycle, waiting one minute between collections. Collection time depends on the number of devices. Freshness is shown separately from measurement availability. Offline, old, waiting and stale connectors do not establish hardware health.
+Open **Monitoring → Temperatures → Hardware & Diagnostics**. Update paired node connectors to version 7 through **Settings → Connections → Update Connector**. The connector collects SMART health and local Network UPS Tools readings in a background cycle, waiting one minute between collections. Collection time depends on the number of devices. Freshness is shown separately from measurement availability. Offline, old, waiting and stale connectors do not establish hardware health.
 
 **Install Monitoring Tools** installs `smartmontools` and `nut-client` on Debian/Ubuntu hosts after owner confirmation. It does not configure UPS drivers, an NUT server, battery shutdown policy, disk passthrough or unsupported USB bridges. Configure your actual UPS and vendor shutdown policy separately; no shutdown commands are issued by this feature. Disks that cannot be read show unavailable values. SMART collection requests standby preservation, never starts a disk self-test, and is bounded to 16 devices. Tools/device firmware may not report every measurement.
 

@@ -24,7 +24,7 @@ test('previously verified saved SSH keys are migrated without trusting a replace
 });
 
 test('explicit SSH trust replacement preserves saved records and rejects stale approvals',async()=>{
- const {existingSSHHostPins,replaceSSHHostTrust}=await import('../src/ssh-host-trust.js');
+ const {existingSSHHostPins,replaceSSHHostTrust,revokeSSHHostTrust}=await import('../src/ssh-host-trust.js');
  const {createClusterStore}=await import('../src/cluster-config.js');
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'ssh-trust-recovery-')),oldDir=process.env.DATA_DIR,oldSecret=process.env.JWT_SECRET;
  process.env.DATA_DIR=directory;process.env.JWT_SECRET='fixture-secret-for-ssh-trust-replacement';
@@ -35,6 +35,12 @@ test('explicit SSH trust replacement preserves saved records and rejects stale a
   assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:first},Buffer.from('first public host key')),true);
   assert.throws(()=>replaceSSHHostTrust('fixture',22,changed,[changed],directory),{status:409});
   assert.deepEqual(existingSSHHostPins('fixture',22,directory),[first]);
+  revokeSSHHostTrust('fixture',22,[first],directory);
+  assert.deepEqual(existingSSHHostPins('fixture',22,directory),[]);
+  for(const [fingerprint,key] of [[first,'first public host key'],[changed,'changed public host key']]){
+   assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint},Buffer.from(key)),false);
+  }
+  assert.throws(()=>replaceSSHHostTrust('fixture',22,first,[first],directory),{status:409});
   replaceSSHHostTrust('fixture',22,changed,[first],directory);
   assert.deepEqual(fs.readFileSync(saved),encrypted);
   assert.deepEqual(existingSSHHostPins('fixture',22,directory),[changed]);

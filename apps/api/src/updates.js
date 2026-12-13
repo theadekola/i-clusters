@@ -4,6 +4,14 @@ import crypto from 'node:crypto';
 import {buildInfo} from './build-info.js';
 export function updateChanges(changes){return [...new Set((Array.isArray(changes)?changes:[]).filter(line=>typeof line==='string').map(line=>line.trim()).filter(line=>line&&!/^(?:merge\b|pull request\b|merged? pull request\b)/i.test(line)))];}
 
+// Expose only fresh, non-sensitive release metadata to authenticated settings readers.
+export function releaseConfiguration(status){
+ const known=status?.enabled===true&&['stable','development'].includes(status.channel);
+ if(!known)return {updateChannel:null,updateBranch:null,updatePinned:null};
+ const branch=status.sourceBranch;
+ return {updateChannel:status.channel,updateBranch:status.channel==='development'&&status.pinned!==true&&typeof branch==='string'&&/^[a-zA-Z0-9._/-]{1,200}$/.test(branch)?branch:null,updatePinned:status.pinned===true};
+}
+
 export function updateBridge(directory=process.env.ICLUSTERS_CONTROLLER_DATA||process.env.DATA_DIR||'runtime'){
  const statusFile=path.join(process.env.UPDATE_STATUS_DIR||directory,'update-status.json'),requestFile=path.join(directory,'update-request.json');
  return {

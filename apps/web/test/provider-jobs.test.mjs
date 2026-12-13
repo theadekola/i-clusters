@@ -10,7 +10,7 @@ import {build} from 'esbuild';
 const directory=fs.mkdtempSync(fileURLToPath(new URL('../node_modules/provider-jobs-',import.meta.url)));
 const built=await build({entryPoints:[fileURLToPath(new URL('../src/components/ProviderJobs.tsx',import.meta.url))],bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic',loader:{'.css':'empty'},write:false,plugins:[{name:'fixture',setup(b){b.onResolve({filter:/\/hooks$/},()=>({path:'hooks',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const useApi=()=>globalThis.__jobsFixture;'}));}}]});
 const output=path.join(directory,'component.mjs');fs.writeFileSync(output,built.outputFiles[0].text);const {default:ProviderJobs}=await import(pathToFileURL(output));
-const render=fixture=>{globalThis.__jobsFixture=fixture;return renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(ProviderJobs)))};
+const render=fixture=>{globalThis.__jobsFixture=fixture;return renderToStaticMarkup(React.createElement(MemoryRouter,null,React.createElement(ProviderJobs,{tasksOpen:true,closeTasks:()=>{}})))};
 try{
  test('pending and failed provider reports cannot present unknown task counts as zero',()=>{
   const pending=render({loading:true});assert.doesNotMatch(pending,/0 tasks reported|No TrueNAS jobs reported/);
@@ -21,6 +21,6 @@ try{
   const empty=render({data:{proxmox:[],truenas:[],providerInventory:{proxmox:{configured:true,complete:true},truenas:{configured:true,complete:true}}}});assert.match(empty,/0 tasks reported/);assert.match(empty,/No TrueNAS jobs reported/);
  });
  test('refresh keeps the last completed task count explicitly identified',()=>{
-  const html=render({loading:true,data:{proxmox:[{id:'one'}],truenas:[],providerInventory:{proxmox:{configured:true,complete:true},truenas:{configured:true,complete:true}}}});assert.match(html,/1 tasks reported/);assert.match(html,/showing the previous response/);
+  const html=render({loading:true,data:{proxmox:[{id:'one',upid:'one'}],truenas:[],providerInventory:{proxmox:{configured:true,complete:true},truenas:{configured:true,complete:true}}}});assert.match(html,/1 tasks reported/);assert.match(html,/showing the previous response/);
  });
 }finally{delete globalThis.__jobsFixture;fs.rmSync(directory,{recursive:true,force:true})}

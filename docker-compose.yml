@@ -60,7 +60,31 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  terminal:
+    build:
+      context: ./apps/api
+      target: runtime
+    command: ["node", "src/shell-broker.js", "/run/terminal/shell.sock"]
+    restart: unless-stopped
+    environment:
+      DATA_DIR: /tmp/terminal
+    volumes:
+      - terminal_socket:/run/terminal
+    networks: [edge]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect('/run/terminal/shell.sock').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   api:
+    command: ["env", "ICLUSTERS_SHELL_SOCKET=/run/terminal/shell.sock", "node", "src/server.js"]
     build:
       context: ./apps/api
       args:
@@ -72,6 +96,8 @@ services:
     expose:
       - "6000"
     depends_on:
+      terminal:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     networks:
@@ -84,6 +110,7 @@ services:
       PORT: "6000"
       UPDATE_STATUS_DIR: /run/iclusters/updater
     volumes:
+      - terminal_socket:/run/terminal:ro
       - ./runtime:/app/runtime
       - /var/lib/iclusters-updater:/run/iclusters/updater:ro
       - ./secrets/docker:/run/iclusters/docker:ro
@@ -128,6 +155,7 @@ networks:
     internal: true
 
 volumes:
+  terminal_socket:
   postgres_data:
   caddy_data:
   caddy_config:

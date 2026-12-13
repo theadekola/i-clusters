@@ -27,7 +27,9 @@ printf '\nCOMPOSE_PROJECT_NAME=%s\n' "$restore_project" >> .env
 export COMPOSE_PROJECT_NAME="$restore_project"
 docker compose config --quiet
 source deployment/build-env.sh
-docker compose build api postgres caddy
+restore_services=(api postgres caddy)
+if docker compose config --services | grep -qx terminal; then restore_services+=(terminal); fi
+docker compose build "${restore_services[@]}"
 docker compose up -d --wait --wait-timeout 120 postgres
 docker compose exec -T postgres sh -c 'pg_restore --clean --if-exists --no-owner --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$stage/content/database.dump"
 python3 "$target/deployment/safe-extract.py" "$stage/content/caddy-data.tar" "$stage/caddy-safe"
