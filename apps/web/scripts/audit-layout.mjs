@@ -457,6 +457,15 @@ try{
     const failures=await images.evaluateAll(async elements=>{await Promise.all(elements.map(image=>image.decode().catch(()=>{})));return elements.filter(image=>!image.complete||!image.naturalWidth||!(image.getAttribute('src').startsWith('data:image/png;base64,')||(new URL(image.src).origin===location.origin&&new URL(image.src).pathname.match(/^\/assets\/[\w-]+\.png$/)))).map(image=>image.closest('[data-page-icon],[data-brand]')?.outerHTML.slice(0,160))});
     assert.deepEqual(failures,[],route+': every original bundled image loads');
    }
+   if(route==='/tools/shell'||route==='/tools/sftp'){
+    const icons=page.locator('.shell-view-switch .icon-btn,.shell-saved,.shell-host-icon');
+    await icons.first().waitFor();
+    assert.deepEqual(await icons.evaluateAll(items=>items.filter(el=>{
+     const style=getComputedStyle(el),transparent='rgba(0, 0, 0, 0)';
+     return style.backgroundColor!==transparent||style.backgroundImage!=='none'||style.boxShadow!=='none'||
+      ['Top','Right','Bottom','Left'].some(side=>parseFloat(style['border'+side+'Width'])>0&&style['border'+side+'Color']!==transparent);
+    }).map(el=>el.className)),[],route+' icons should be clear');
+   }
    if(process.env.LAYOUT_CHECK_ICON_SURFACES==='1'){
     await page.mouse.move(0,0);
     const painted=await page.evaluate(()=>{
@@ -466,7 +475,7 @@ try{
       if(icon.closest('.recharts-wrapper'))continue;
       let element=icon;
       for(let depth=0;element&&depth<4;depth++,element=element.parentElement){
-       if(element.matches('td,th,tr')||element instanceof SVGElement&&element.tagName.toLowerCase()!=='svg')break;
+       if(element.matches('td,th,tr,.theme-switch-track')||element instanceof SVGElement&&element.tagName.toLowerCase()!=='svg')break;
        if(element.matches('button,a.btn')&&getComputedStyle(element).getPropertyValue('--filled-action').trim()==='1')break;
        const box=element.getBoundingClientRect();if(box.width>120||box.height>120||!box.width||!box.height||element.textContent.trim()&&!element.matches('.icon-btn'))break;
        const style=getComputedStyle(element);
@@ -921,15 +930,15 @@ try{
   if(process.env.LAYOUT_CHECK_ICON_INTERACTIONS==='1'){
    await page.goto(base+'tools/shell');await page.locator('.nav-toggle').waitFor();await page.waitForTimeout(200);
    const clear=value=>value==='rgba(0, 0, 0, 0)'||value==='transparent';
-   for(const selector of ['.nav-toggle','.notification-bell','.shell-saved']){
+   for(const selector of ['.nav-toggle','.notification-bell','.shell-saved','.shell-view-switch .icon-btn']){
     const control=page.locator(selector).first();if(!await control.count())throw Error('Missing representative icon control: '+selector);
     await page.mouse.move(0,0);await control.evaluate(element=>element.blur());await page.waitForTimeout(220);
     const before=await control.boundingBox();assert.ok(clear(await control.evaluate(element=>getComputedStyle(element).backgroundColor)),selector+': transparent at rest');
-    await control.hover();await page.waitForTimeout(220);assert.ok(!clear(await control.evaluate(element=>getComputedStyle(element).backgroundColor)),selector+': hover highlight is visible');
+    await control.hover();await page.waitForTimeout(220);assert.ok(clear(await control.evaluate(element=>getComputedStyle(element).backgroundColor)),selector+': hover stays transparent');
     const after=await control.boundingBox();assert.equal(after.width,before.width,selector+': hover keeps width');assert.equal(after.height,before.height,selector+': hover keeps height');
     await page.mouse.move(0,0);await page.keyboard.press('Tab');await control.focus();await page.waitForTimeout(220);
     assert.equal(await control.evaluate(element=>getComputedStyle(element).outlineStyle),'solid',selector+': keyboard focus remains visible');
-    assert.ok(!clear(await control.evaluate(element=>getComputedStyle(element).backgroundColor)),selector+': keyboard focus has a highlight');
+    assert.ok(clear(await control.evaluate(element=>getComputedStyle(element).backgroundColor)),selector+': keyboard focus stays transparent');
     await control.evaluate(element=>{element.blur();element.disabled=true});await control.hover({force:true});await page.waitForTimeout(220);
     assert.ok(clear(await control.evaluate(element=>getComputedStyle(element).backgroundColor)),selector+': disabled controls do not acquire a hover background');
     await control.evaluate(element=>element.disabled=false);await page.mouse.move(0,0);
