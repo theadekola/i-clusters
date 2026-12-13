@@ -72,6 +72,7 @@ test('console recovery gates password fields on the one-use ticket and returns t
   await page.click(page.container.querySelector('.login-options button'));
   assert.equal(page.container.querySelector('.login-dark .recovery-form code').textContent,'iclusters recovery-pin');
   assert.match(page.container.textContent,/as root/);
+  assert.equal(page.container.querySelector('.login-page').style.getPropertyValue('--app-theme-background'),'#f3f6fb');
   assert.equal(page.container.querySelector('.login-page').style.getPropertyValue('--app-theme-surface'),'#09243a');
   assert.equal(page.container.querySelector('[autocomplete=new-password]'),null);
   await change(page,'[autocomplete=one-time-code]','ab12cd');await submit();
