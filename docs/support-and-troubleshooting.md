@@ -1,6 +1,6 @@
 # Support and troubleshooting
 
-For usage questions and reproducible bugs, use the [support centre](https://www.i-clusters.com/support.html) or the [project issue tracker](https://github.com/theadekola/i-clusters/issues). Follow the [security policy](../SECURITY.md) for confidential reports. i-Clusters is an independent project. Provider support and i-Clusters support are separate.
+For usage questions and reproducible bugs, use [Contact Us](https://www.i-clusters.com/support.html) or the [project issue tracker](https://github.com/theadekola/i-clusters/issues). Follow the [security policy](../SECURITY.md) for confidential reports. i-Clusters is an independent project. Provider support and i-Clusters support are separate.
 
 Include the installed revision and channel from Settings → About, controller OS, provider version, affected page, account role, expected result, actual result and the first diagnostic message. Remove passwords, tokens, cookies, recovery PINs, private keys, identifying logs and private network details.
 

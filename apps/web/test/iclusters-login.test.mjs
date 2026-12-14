@@ -25,9 +25,10 @@ test('i-Clusters sign in retains password visibility, remembered sessions and sa
   ['i-Clusters','https://www.i-clusters.com/'],
   ['GitHub','https://github.com/theadekola/i-clusters'],
   ['Documentation','https://www.i-clusters.com/docs.html#manual-docs-browser-sessions-md'],
-  ['Donate','https://www.i-clusters.com/donate.html']
+  ['Contact Us','https://www.i-clusters.com/support.html'],
+  ['Support','https://www.i-clusters.com/donate.html']
  ]);
- for(const link of links){assert.equal(link.target,'_blank');assert.ok(link.relList.contains('noopener'));assert.ok(link.relList.contains('noreferrer'));}
+ for(const link of links){assert.equal(link.target,link.pathname==='/donate.html'?'_blank':'');if(link.target)assert.ok(link.relList.contains('noopener'));assert.ok(link.relList.contains('noreferrer'));}
  await change(page,'input[autocomplete=username]','owner');await change(page,'#login-password','secret');await page.click(page.container.querySelector('[aria-label="Show password"]'));assert.equal(page.container.querySelector('#login-password').type,'text');await page.click(page.container.querySelector('input[type=checkbox]'));
  await act(async()=>page.container.querySelector('form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true})));assert.deepEqual(request.body,{username:'owner',password:'secret',remember:true});assert.equal(request.loggedIn,true);assert.deepEqual(globalThis.__brandTokens,['access','refresh',true,undefined,false]);
  }finally{delete globalThis.__brandTokens;await page.close()}
