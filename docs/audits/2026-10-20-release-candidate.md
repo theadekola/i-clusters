@@ -1,6 +1,6 @@
 # Engineering review of the October 2026 build
 
-Baseline: 20 October 2026 · Updated 21 October 2026 · i-Clusters 3.1.0-rc.3 · Developed by The Adekola Labs.
+Baseline: 20 October 2026 · Updated 21 October 2026 · i-Clusters 3.1.0-rc.3
 
 This archived review records corrections made to the October build and the checks assigned to individual installations. For current usage and verified results, see the [v1.0.0 release notes](../releases/v1.0.0.md).
 

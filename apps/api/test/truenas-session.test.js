@@ -28,3 +28,11 @@ test('timeout after a successful read preserves that read and marks remaining re
  const f=fixture((s,m)=>{if(m.id===1)reply(s,m,{result:true});else if(m.id===2)reply(s,m,{result:[]})});
  const results=await readTrueNASBatch([['pool.query'],['disk.query'],['alert.list']],env,{WebSocketImpl:f.Socket,timeoutMs:5});assert.deepEqual(results[0].value,[]);assert.equal(results[1].error.code,'ETIMEDOUT');assert.equal(results[2].error.code,'ETIMEDOUT');assert.equal(f.sockets[0].terminated,true);
 });
+
+test('TrueNAS verifies certificates by default and scopes custom paths to the configured host',async()=>{
+ const {truenasWebSocketUrl,truenasTls}=await import('../src/truenas-tls.js');
+ assert.equal(truenasTls({}).rejectUnauthorized,true);
+ assert.equal(truenasTls({TRUENAS_VERIFY_TLS:'false'}).rejectUnauthorized,false);
+ assert.equal(truenasWebSocketUrl({TRUENAS_URL:'https://nas.example:444',TRUENAS_WS_PATH:'/custom'}).href,'wss://nas.example:444/custom');
+ assert.throws(()=>truenasWebSocketUrl({TRUENAS_URL:'https://nas.example',TRUENAS_WS_PATH:'https://other.example/custom'}),/configured HTTPS endpoint/);
+});
