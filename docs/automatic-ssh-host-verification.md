@@ -6,4 +6,10 @@ Existing verified saved SSH fingerprints constrain enrollment. Other new endpoin
 
 The persistent registry is `runtime/ssh-known-hosts.json`, restricted to the application account. It contains public fingerprints and endpoint addresses, not SSH passwords or private keys. Keep it with the controller runtime and recovery backups. Host and port identify an endpoint, and changing an address creates a new endpoint. Host-key algorithm changes can also require a deliberate trust update.
 
-A changed key is never accepted automatically. Check the host from its trusted console and investigate unexpected changes. After a legitimate rotation, open Connection Settings as an owner. Use **Revoke SSH verification** to revoke the previously trusted fingerprint, even if the endpoint is offline. From the target's trusted console, read the SHA256 fingerprint for its SSH host key. Enter that fingerprint in the replacement form and choose **Verify and replace** over HTTPS. The controller probes the endpoint and checks the observed key before replacing the pin. Reconnect only after the check succeeds. Revocation changes trust for subsequent connections. Close an existing shell or transfer separately if it must end.
+## Replace a changed key
+
+For a VM, CT or node, open Connection Settings over HTTPS as the owner. Confirm the address and port first. Investigate unexpected changes. Revoke SSH verification only after confirming the previous key should be retired. Revocation applies to the endpoint and blocks new connections. Close existing shells and transfers separately.
+
+The controller reads the new public key without sending login credentials. Compare the displayed SHA256 fingerprint against the matching host key on the trusted console. Repeated network probes alone cannot prove host identity. If the fingerprints match, click **Verify and replace** once. No fingerprint entry is needed. The controller probes again, rejects a changed or previously revoked key, saves the matching key and rechecks it before enabling Connect. Sign in separately.
+
+If there is no new key, check the SSH service and endpoint, then select **Refresh**. If the fingerprint differs, leave the host revoked and investigate.

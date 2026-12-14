@@ -407,4 +407,5 @@ body,.app-shell,.main-shell{min-inline-size:0;max-inline-size:100%}
 .ssh-connection-form .ssh-host-status>button{flex:none}
 .ssh-connection-form .ssh-host-status>.ssh-trust-review{flex-basis:100%}
 .ssh-connection-form .ssh-trust-review{display:flex;flex-direction:column;align-items:flex-start;gap:.75rem}
-.ssh-connection-form .ssh-trust-review label{width:100%}
+.ssh-connection-form .ssh-trust-review code{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.ssh-connection-form .ssh-host-status>button{margin-inline-start:auto}
