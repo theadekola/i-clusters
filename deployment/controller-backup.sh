@@ -25,6 +25,7 @@ docker compose exec -T api node scripts/check-maintenance.mjs
 paused=1
 docker compose stop api caddy
 docker compose exec -T postgres sh -c 'pg_dump --format=custom --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$stage/database.dump"
+[[ -s "$stage/database.dump" ]] || { echo "Database dump is empty." >&2; exit 1; }
 git archive --format=tar HEAD > "$stage/source.tar"
 source deployment/controller-source.sh
 backup_controller_source "$stage"

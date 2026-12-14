@@ -212,7 +212,7 @@ sed -i "s|^DOMAIN=.*|DOMAIN=$domain|;s|^WEB_ORIGIN=.*|WEB_ORIGIN=$url|;s|^WEB_PO
 sed -i "s|^CADDY_TLS=.*|CADDY_TLS=|;s|^CADDY_DEFAULT_SNI=.*|CADDY_DEFAULT_SNI=${domain#https://}|" .env
 python3 deployment/configure-https.py
 docker compose config --quiet
-mv "$stage/source" /opt/i-clusters
+mv -T -- "$stage/source" /opt/i-clusters
 cd /opt/i-clusters
 install -m 0755 deployment/iclusters /usr/local/bin/iclusters
 install -m 0644 deployment/i-clusters.service /etc/systemd/system/i-clusters.service

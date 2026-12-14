@@ -1,6 +1,6 @@
 # Remove a controller installation
 
-These steps apply to the systemd and Docker Compose installation under `/opt/i-clusters`. Run them on the controller VM or CT as root. Removing a controller interrupts its dashboard and sessions. Provider VMs, containers and storage are separate resources.
+These steps apply to the systemd and Docker Compose installation under `/opt/i-clusters`. Run them in Bash on the controller VM or CT as root. Removing a controller interrupts its dashboard and sessions. Provider VMs, containers and storage are separate resources.
 
 1. Finish terminal sessions, file transfers, restores and Docker image updates. Take an encrypted off-host backup and check that you can decrypt it on an isolated host. Keep the age identity separately. See [backup and restore](../deployment/SECURITY-AND-RECOVERY.md).
 2. Disable the updater triggers. If the updater service is active, wait for its installation or rollback to finish before continuing.
@@ -27,6 +27,6 @@ These steps apply to the systemd and Docker Compose installation under `/opt/i-c
    systemctl daemon-reload
    ```
 
-   The brace expansion above requires Bash. Keep the private installation directory and volumes until you have completed a restore drill and decided on retention. Removing the controller alone does not revoke provider tokens, remove paired agents, remove a client trust certificate or delete off-host backups. Retire those separately where appropriate.
+   Keep the private installation directory and volumes until you have completed a restore drill and decided on retention. Removing the controller alone does not revoke provider tokens, remove paired agents, remove a client trust certificate or delete off-host backups. Retire those separately where appropriate.
 
 To bring back a removed installation, use the verified backup on a separate VM or CT. Check database and account access, provider trust, the installed revision and the intended browser origin before moving traffic. See the [recovery procedure](../deployment/SECURITY-AND-RECOVERY.md).
