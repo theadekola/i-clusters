@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import test from 'node:test';
 import pg from 'pg';
+import {issuePin,recover} from '../src/password-recovery.js';
+import bcrypt from 'bcryptjs';
 import {migrate} from '../src/db.js';
 import {claimOwnerFromConsole, issueOwnerSetupToken, registerOwner} from '../src/setup.js';
 
@@ -43,6 +45,24 @@ test('first-owner claims, replacement and recovery across database connections',
   assert.equal(outcomes.find(r=>r.status==='rejected').reason.status,409);
   assert.equal((await db.query('SELECT id FROM users')).rowCount,1);
   assert.equal((await db.query('SELECT singleton FROM owner_setup_link')).rowCount,0);
+
+  // PINs are one-use and only the controller console can issue them.
+  const {username}=(await db.query('SELECT username FROM users')).rows[0];
+  const {revokeAll}=await import('../src/account-security.js');
+  const verify=pin=>recover(db,{username,pin},false);
+  const first=await issuePin(db,username);
+  assert.match(first,/^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{6}$/);
+  await db.query("UPDATE password_recovery SET expires=NOW()-interval '1 minute'");
+  assert.equal(await verify(first),null);
+  const limited=await issuePin(db,username);
+  for(let i=0;i<5;i++)assert.equal(await verify('000000'),null);
+  assert.equal(await verify(limited),null);
+  const pin=await issuePin(db,username);
+  const {ticket}=await verify(pin);
+  assert.equal(await verify(pin),null);
+  const reset=()=>recover(db,{username,ticket,newPassword:account.password+'!'},true,revokeAll);
+  assert.equal((await Promise.all([reset(),reset()])).filter(Boolean).length,1);
+  assert.ok(await bcrypt.compare(account.password+'!',(await db.query('SELECT password_hash FROM users')).rows[0].password_hash));
 
   // Even an inactive, non-owner account must keep setup closed after an upgrade.
   await db.query("UPDATE users SET role='viewer', status='inactive'");

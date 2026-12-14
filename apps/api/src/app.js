@@ -28,7 +28,9 @@ import {hardwareDiagnostics,needsDriveSnapshot} from './hardware-monitoring.js';
 import {operationalNodes,operationalAction} from './node-agents.js';
 import {changeAlertStatus} from './alert-status.js';
 import {sessionResponse,refreshCredential,browserSession} from './browser-sessions.js';
-import {accountSecurityRouter} from './account-security.js';
+import {updateHardware} from './guest-hardware.js';
+import {passwordGuard,recoveryHandler} from './password-recovery.js';
+import {accountSecurityRouter,revokeAll} from './account-security.js';
 import {knownDevice,rememberVerifiedDevice} from './account-access.js';
 import {beginMfaLogin,completeMfaLogin,requirePassword} from './mfa.js';
 import {truenasTestError} from './truenas-test-error.js';
@@ -59,7 +61,7 @@ import {shellAction} from './shell-transport.js';
 import {flag,creationOptions,registerCreation,readCreationStatus,completeCreationHa} from './guest-create-options.js';
 import {bootstrapGuest} from './guest-bootstrap.js';
 import {targetSSHHost,assertGuestPlacement} from './ssh-target.js';
-import {localSession,activeShellCount,closeSessionAccess,openShellOwner,actionTarget,consumeGrant,connectSSH,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
+import {localSession,activeShellStatus,closeSessionAccess,openShellOwner,actionTarget,consumeGrant,connectSSH,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
 import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup,measurementRetention,pruneMeasurementBackups} from './measurement-history.js';
@@ -158,11 +160,15 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
    await audit(req,'auth.login',user.id,{device,sessionTag:sessionTag(sid)},'success');
    sessionResponse(req,res,{user:{id:user.id,email:user.email,username:user.username,name:user.name,role:user.role},...tokens});
  };
- app.post('/api/auth/login',loginLimiter,async(req,res)=>{
+ const checkPassword=passwordGuard();
+ const recoveryLimit=rateLimit({windowMs:300000,limit:20,handler:(_req,res)=>res.status(429).json({error:'Too many recovery attempts. Try again in five minutes.'})});
+ app.post('/api/auth/recovery/verify',recoveryLimit,recoveryHandler(db,false,revokeAll,onSessionRevoked));
+ app.post('/api/auth/recovery/reset',recoveryLimit,recoveryHandler(db,true,revokeAll,onSessionRevoked));
+ app.post('/api/auth/login',async(req,res)=>{
    browserSession(req);
    const email=required(req.body.username??req.body.email,'Username'),password=req.body.password;
    if(typeof password!=='string'||!password.length)throw httpError('Password is required');
-   const user=await verifyPassword(email,password);if(user)req.activityUser={sub:user.id,role:user.role};if(!user)return res.status(401).json({error:'Invalid credentials'});
+   const user=await checkPassword(req,res,()=>verifyPassword(email,password));if(!user)return;req.activityUser={sub:user.id,role:user.role};
 
    if(user.two_factor_enabled&&!(req.body.remember===true&&await knownDevice(db,req,user)))return res.json(await beginMfaLogin(db,user,req.body.remember===true));
    await finishSignIn(req,res,user,req.body.remember===true);
@@ -250,15 +256,19 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.post('/api/node-agents/pairing/status',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json(pairingStatus(req.body.code));});
  app.delete('/api/node-agents/:id',authorize('owner'),async(req,res)=>{revokeAgent(req.params.id);await audit(req,'node-agent.revoke',req.params.id,{},'success');res.json({ok:true});});
 
- const activeConnections=async()=>activeShellCount()+(brokerEnabled()?(await brokerCall('count')).count:0);
+ const activeConnections=async({sub,sid}={})=>{
+  const remote=brokerEnabled()?await brokerCall('count',sub,sid):{count:0};
+  const local=activeShellStatus(sub,sid);
+  return {activeConnections:local.count+remote.count,connections:[...local.connections,...(remote.connections||[])]};
+ };
  app.get('/api/updates',authorize('owner'),async(req,res)=>{
   res.set('Cache-Control','no-store');
   const status=updates.status();
-  if(status.available)status.activeConnections=await activeConnections();
+  if(status.available)Object.assign(status,await activeConnections(req.user));
   res.json(status);
  });
  app.post('/api/updates/check',authorize('owner'),(req,res)=>res.status(202).json(updates.check()));
- app.post('/api/updates',authorize('owner'),async(req,res)=>{if(await activeConnections())return res.status(409).json({error:'Close active SSH and SFTP sessions before installing this update.'});
+ app.post('/api/updates',authorize('owner'),async(req,res)=>{if((await activeConnections()).activeConnections)return res.status(409).json({error:'Close active SSH and SFTP sessions before installing this update.'});
   const result=updates.request(req.body?.revision);await audit(req,'software.update','iclusters',{revision:result.revision},'queued');res.status(202).json(result);});
 
  app.get('/api/connections/health',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');if(forceRead(req))void monitor.sample(true).catch(()=>{});const snapshot=await monitor.sample();res.json(connectionHealth({snapshot,cluster:publicCluster(clusterConfig()),direct:publicDocker(),nodes:agentNodes(),refreshing:!!monitor.isRefreshing?.(),configurations:Object.fromEntries(['truenas'].map(id=>{const c=configuration.resolve(id);return [id,{source:configuration.publicConfig(id).source,endpoint:c.TRUENAS_URL||null}]}))}));});
@@ -352,7 +362,11 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
   if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
   const recovery=(expected,revoked=false)=>({host,port,expected,revoked,canReplace:req.user.role==='owner'&&!action});
   const revoked=revokedSSHHostPins(host,port);
-  if(revoked.length)return res.status(409).json({error:'SSH host verification is required before continuing.',code:'ssh_host_key_changed',...recovery(revoked,true)});
+  if(revoked.length){
+   const review=recovery(revoked,true);
+   const candidate=review.canReplace&&req.secure?await probeSSHIdentity(host,port):null;
+   return res.status(409).json({error:'SSH host verification is required before continuing.',code:'ssh_host_key_changed',...review,candidate:candidate&&!revoked.includes(candidate)?candidate:null});
+  }
   try{await connectSSH({host,port:req.body.port,target:req.body.target,username:'host-key-probe',password:'unused'},req.user.sub);}catch(e){if(e.fingerprint){const saved=savedSSH(req.user.sub,req.body.target,req.body.mode);const port=Number(req.body.port||22),expected=existingSSHHostPins(host,port);
    if(classifySSHIdentity(e.fingerprint,expected)==='changed')return res.status(409).json({error:'SSH host key changed. Connection blocked.',code:'ssh_host_key_changed',host,port,expected,canReplace:req.user.role==='owner'&&!action});
    const trust=trustSSHHost(host,req.body.port||22,e.fingerprint,saved&&saved.host===host&&saved.port===Number(req.body.port||22)?saved.fingerprint:undefined);for(const [key,value] of approvalHosts)if(value.expires<Date.now())approvalHosts.delete(key);if(action)approvalHosts.set(`${req.user.sub}:${req.body.target}`,{host,port:Number(req.body.port||22),fingerprint:e.fingerprint,expires:Date.now()+300000});return res.json({host,fingerprint:e.fingerprint,trust:trust.source});}
@@ -371,7 +385,18 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
      binding.port!==Number(req.body.port||22)||binding.fingerprint!==req.body.fingerprint)
      return res.status(403).json({error:'Verify the actual target SSH host before approving this action'});
    }else if(!['admin','owner'].includes(req.user.role))return res.status(403).json({error:'Shell access requires admin access'});
-   res.set('Cache-Control','no-store').json(await connectSSH(req.body,req.user.sub,req.user.sid));
+   const {sub,sid}=req.user;
+   const result=await connectSSH(req.body,sub,sid);
+   // A browser can leave while SSH authentication is still in progress.
+   if(result.id){
+    const discard=()=>{
+     const dispatch=brokerEnabled()&&!localSession(result.id)?brokerCall:shellAction;
+     void dispatch('close',sub,sid,{id:result.id}).catch(()=>console.error('SSH cleanup interrupted.'));
+    };
+    if(res.destroyed){discard();return;}
+    res.once('close',()=>{if(!res.writableFinished)discard();});
+   }
+   res.set('Cache-Control','no-store').json(result);
   }catch(e){
    res.status(e.status||400).json({error:e.message,fingerprint:e.fingerprint,...(['ssh_authentication_failed','ssh_connection_unavailable'].includes(e.code)?{code:e.code}:{})});
   }finally{
@@ -481,6 +506,7 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  action('put','/proxmox/storage/:id/enabled','admin','proxmox.storage.enabled',req=>{if(typeof req.body.enabled!=='boolean')throw httpError('enabled must be a boolean');return pveWrite(`/storage/${encode(req.params.id)}`,'PUT',{disable:req.body.enabled?0:1});},true);
  read('/proxmox/node/:node/details',async req=>{const result={node:req.params.node,errors:[]};await Promise.all(['status','version','config'].map(async key=>{try{result[key]=await pve(`/nodes/${encode(req.params.node)}/${key}`);}catch(e){result.errors.push(`${key}: ${e.message}`);}}));return result;});
 read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req.params.node)}/syslog?limit=200`)}));
+ action('put','/proxmox/:kind/:node/:id/hardware','admin','proxmox.guest.hardware',req=>updateHardware(req,pve),true);
  read('/proxmox/vm/:node/:id/details',async req=>{
    const base=`/nodes/${encode(req.params.node)}/qemu/${encode(req.params.id)}`,result={node:req.params.node,id:req.params.id,errors:[]};
    if(req.query.view==='power')return {status:await pve(base+'/status/current')};
@@ -546,7 +572,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const {host,expected,verifiedFingerprint}=req.body,port=Number(req.body.port);
   if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
   if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
-  const revoked=revokedSSHHostPins(host,port),pins=revoked.length?revoked:existingSSHHostPins(host,port);
+  const pins=revokedSSHHostPins(host,port);
   if(!pins.length||!Array.isArray(expected)||pins.length!==expected.length||!pins.every(pin=>expected.includes(pin)))throw httpError('SSH trust changed. Recheck the endpoint.',409);
   const observed=await probeSSHIdentity(host,port);
   if(!observed||observed!==verifiedFingerprint)throw httpError('The fingerprint does not match the SSH host. Check it in the trusted console.',409);

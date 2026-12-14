@@ -52,7 +52,8 @@ PROGRESS
 report_progress 10 'Creating recovery point'
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 recovery="${ICLUSTERS_UPGRADE_RECOVERY_ROOT:-/var/backups/iclusters}/upgrade-$stamp"
-mkdir -m 0700 -p "$recovery"
+mkdir -p -- "$(dirname "$recovery")"
+mkdir -m 0700 -- "$recovery"
 previous=$(git rev-parse HEAD)
 printf '%s\n' "$previous" > "$recovery/revision"
 cp -a .env docker-compose.yml deployment/Caddyfile "$recovery/"
@@ -181,6 +182,7 @@ report_progress 65 'Pausing services and backing up the database'
 paused=1
 docker compose stop api
 docker compose exec -T postgres sh -c 'pg_dump --format=custom --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$recovery/database.dump"
+[[ -s "$recovery/database.dump" ]] || { echo "Database dump is empty." >&2; false; }
 cp -a runtime "$recovery/"
 snapshot=1
 report_progress 75 'Activating the reviewed release'

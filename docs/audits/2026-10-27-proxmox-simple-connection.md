@@ -1,5 +1,7 @@
 # Proxmox connection and popup follow-up
 
+Historical behaviour. For current certificate defaults, see [Proxmox connections](../proxmox-connection.md).
+
 New connections default to accepting self-signed HTTPS certificates without a CA upload. Certificate verification and an optional private CA remain available under collapsed Advanced certificate settings. Existing saved verification choices are preserved. A blank CA input retains the saved CA only for the same host and port; changing the endpoint does not inherit that trust.
 
 Permission setup uses the saved connection TLS policy for temporary administrator authentication and ACL changes. HTTPS remains mandatory, owner authorization, explicit selected-guest consent, connection binding, credential clearing, permission preservation, and verification remain enforced. Accepting self-signed certificates encrypts traffic but does not verify server identity.

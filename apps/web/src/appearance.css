@@ -59,7 +59,6 @@
 :root[data-preset] .recharts-cartesian-axis-tick text{fill:var(--theme-muted)}
 :root[data-preset] .recharts-cartesian-grid line{stroke:var(--theme-border)}
 
-:root[data-preset][data-theme="light"] .login-page:not(.sign-in-background){background:radial-gradient(ellipse at 80% 0%,var(--theme-highlight),transparent 65%),#f3f6fb}
 :root[data-preset] .profile-dropdown button{color:var(--theme-text)}
 :root[data-preset] .profile-dropdown button:hover{background:var(--theme-highlight)}
 :root[data-preset] .profile-dropdown small{color:var(--theme-muted)}
@@ -111,7 +110,8 @@
 .appearance-workspace .card:has(.theme-selector) {outline: 2px solid transparent; outline-offset: -2px}
 
 /* Midnight Cyan shares its navy surfaces, blue controls and cyan highlights with the website. */
-:root[data-preset="midnight-cyan"][data-theme="dark"] {
+:root[data-preset="midnight-cyan"][data-theme="dark"],
+.login-page.login-dark {
   --theme-input: #031426;
   --theme-raised: #103149;
   --theme-highlight: #123858;

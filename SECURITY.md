@@ -1,6 +1,6 @@
 # Security and operational scope
 
-Published by **The Adekola Labs**. Applies to the i-Clusters 1.0.0 source release. See the [release policy](docs/release-policy.md).
+Applies to the i-Clusters 1.0.1 source tree. See the [release policy](docs/release-policy.md).
 
 i-Clusters controls privileged infrastructure. Use dedicated provider identities and grant only the permissions needed for the selected features. See the [Apache License 2.0](LICENSE) for warranty and liability terms.
 

@@ -55,7 +55,7 @@ export function renderNotes(version,base,subjects){
   const items=[...new Set(subjects.map(clean).filter(Boolean))].slice(0,150);
   if(!items.length) throw Error('No changes to release');
   return [
-    '# i-Clusters v'+version,'','Stable software release. Developed by The Adekola Team.','',
+    '# i-Clusters v'+version,'','Software release notes.','',
     '## Changes','',...items.map(x=>'- '+x),'',
     'The list above is generated from source commit subjects. Review it for accuracy, remove implementation-only entries if appropriate, and describe any operator-visible changes before approving the release. The preparation source revision is '+base+'. The published tag and attached evidence identify the final release revision.','',
     '## Installation and updates','',

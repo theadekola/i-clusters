@@ -58,3 +58,43 @@ test('registration failures remain actionable and a competing first owner switch
 test('MFA sign in withholds credentials until verification and retains a failed challenge',async()=>{let logged=false;const calls=[];const page=await mounted('pages/Login.tsx',{onLogin(){logged=true}},async(p,init)=>{if(p==='/auth/setup')return {registrationOpen:false};const body=JSON.parse(init.body);calls.push({p,body});if(p==='/auth/login')return {mfaRequired:true,challengeToken:'opaque-challenge'};if(body.code==='bad')throw Error('Invalid authentication code');return {accessToken:'verified',cookieSession:true}});try{delete globalThis.__brandTokens;await change(page,'input[autocomplete=username]','owner');await change(page,'#login-password','password');const submit=()=>act(async()=>page.container.querySelector('form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true})));await submit();assert.equal(logged,false);assert.equal(globalThis.__brandTokens,undefined);assert.equal(page.container.querySelector('#login-password'),null);await change(page,'input[autocomplete=one-time-code]','bad');await submit();assert.match(page.container.textContent,/Invalid authentication code/);assert.equal(logged,false);await change(page,'input[autocomplete=one-time-code]','123456');await submit();assert.equal(logged,true);assert.deepEqual(calls.at(-1),{p:'/auth/mfa',body:{challengeToken:'opaque-challenge',code:'123456'}});assert.equal(globalThis.__brandTokens[4],true)}finally{delete globalThis.__brandTokens;await page.close()}});
 
 test('account MFA setup is optional, verifies before enabling and keeps recovery codes visible',async()=>{const calls=[];const page=await mounted('components/AccountSecurity.tsx',{},async(p,init)=>{if(p==='/account/security')return {mfaEnabled:false,recoveryCodesRemaining:0};if(p==='/account/sessions')return {sessions:[]};calls.push({p,body:JSON.parse(init.body)});if(p==='/account/mfa/setup')return {secret:'AUTHENTICATORKEY'};if(p==='/account/mfa/enable')return {accessToken:'renewed',cookieSession:true,recoveryCodes:['ONE-TIME-CODE'],message:'MFA enabled'};throw Error('Unexpected '+p)});try{assert.match(page.container.textContent,/MFA disabled/);assert.equal(calls.length,0);assert.equal(page.container.querySelector('input[autocomplete=current-password]'),null);await page.click(page.container.querySelector('[role=switch][aria-label="Two-factor authentication (2FA)"]'));for(const b of page.container.querySelectorAll('button'))assert.equal(b.type,'button');await change(page,'input[autocomplete=current-password]','password');await page.click([...page.container.querySelectorAll('button')].find(b=>b.textContent==='Enable MFA'));assert.match(page.container.textContent,/AUTHENTICATORKEY/);assert.equal(calls.length,1);await change(page,'input[autocomplete=one-time-code]','123456');await page.click([...page.container.querySelectorAll('button')].find(b=>b.textContent==='Verify & Enable MFA'));assert.match(page.container.textContent,/ONE-TIME-CODE/);assert.equal(globalThis.__brandTokens[4],true);assert.equal(page.container.querySelector('input[autocomplete=current-password]'),null);assert.equal(calls[1].p,'/account/mfa/enable')}finally{delete globalThis.__brandTokens;await page.close()}});
+
+test('console recovery gates password fields on the one-use ticket and returns to sign-in',async()=>{
+ const calls=[];
+ const page=await mounted('pages/Login.tsx',{onLogin(){assert.fail()}},async(path,init)=>{
+  if(path==='/auth/setup')return {needsOwner:false};
+  calls.push([path,JSON.parse(init.body)]);
+  return path.endsWith('/verify')?{ticket:'single-use'}:{ok:true};
+ });
+ const submit=()=>act(async()=>{page.container.querySelector('.recovery-form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true}))});
+ try{
+  await change(page,'input[autocomplete=username]','owner');
+  await page.click(page.container.querySelector('.login-options button'));
+  assert.equal(page.container.querySelector('.login-dark .recovery-form code').textContent,'iclusters recovery-pin');
+  assert.match(page.container.textContent,/as root/);
+  assert.equal(page.container.querySelector('.login-page').style.getPropertyValue('--app-theme-background'),'#f3f6fb');
+  assert.equal(page.container.querySelector('.login-page').style.getPropertyValue('--app-theme-surface'),'#09243a');
+  assert.equal(page.container.querySelector('[autocomplete=new-password]'),null);
+  await change(page,'[autocomplete=one-time-code]','ab12cd');await submit();
+  assert.deepEqual(calls[0],['/auth/recovery/verify',{username:'owner',pin:'AB12CD'}]);
+  assert.match(page.container.textContent,/PIN verified/);
+  await change(page,'.recovery-form label:first-of-type input','example-password');
+  await submit();assert.equal(calls.length,1);
+  await change(page,'.recovery-form label:last-of-type input','example-password');await submit();
+  assert.deepEqual(calls[1],['/auth/recovery/reset',{username:'owner',ticket:'single-use',newPassword:'example-password'}]);
+  assert.equal(page.container.querySelector('[role=dialog]'),null);
+  assert.match(page.container.textContent,/Password changed/);
+ }finally{await page.close()}
+});
+test('sign-in shows a locked countdown instead of a raw 429',async()=>{
+ const page=await mounted('pages/Login.tsx',{onLogin(){assert.fail()}},async(path)=>{
+  if(path==='/auth/setup')return {needsOwner:false};
+  throw Object.assign(Error('Request failed: 429'),{status:429,body:{retryAfter:300}});
+ });
+ try{
+  await act(async()=>{page.container.querySelector('form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true}))});
+  assert.match(page.container.querySelector('[role=timer]').textContent,/5:00|4:59/);
+  assert.doesNotMatch(page.container.textContent,/429/);
+  assert.equal(page.container.querySelector('[aria-label="Close dialog"]').disabled,true);
+ }finally{await page.close()}
+});

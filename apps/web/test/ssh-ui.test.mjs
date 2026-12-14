@@ -3,7 +3,10 @@ import React,{act} from 'react';import {createRoot} from 'react-dom/client';impo
 const rootPath=fileURLToPath(new URL('../',import.meta.url));
 async function component(file){
  const directory=fs.mkdtempSync(path.join(rootPath,'node_modules','audit-ui-'));
- const result=await build({entryPoints:[path.join(rootPath,'src',file)],bundle:true,format:'esm',platform:'node',packages:'external',loader:{'.css':'empty'},jsx:'automatic',write:false,plugins:[{name:'fixture-api',setup(b){b.onResolve({filter:/^@xterm\//},()=>({path:'terminal',namespace:'terminal'}));b.onLoad({filter:/.*/,namespace:'terminal'},()=>({contents:`export class Terminal {options={};cols=100;rows=28;loadAddon(){}open(el){el.testTerminal=this}onData(fn){globalThis.__terminalInput=fn;return {dispose(){}}}write(text){globalThis.__terminalWrites?.push(text)}dispose(){}focus(){}getSelection(){return globalThis.__terminalSelection??'selected'}selectAll(){globalThis.__terminalSelection='all terminal output'}attachCustomKeyEventHandler(fn){globalThis.__terminalKey=fn}clear(){}paste(text){globalThis.__terminalInput(text)}}export class FitAddon{fit(){}}`}));b.onResolve({filter:/\/api$/},()=>({path:'fixture-api',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export const setTokens=()=>{};export const clearTokens=()=>{};export const api=(...a)=>globalThis.__auditApi(...a);export const confirmedApi=(...a)=>globalThis.__auditConfirmed(...a);export function setDockerHost(id){localStorage.setItem('iclusters_docker_host',id);window.dispatchEvent(new Event('iclusters-connection'));}` }));}}]});
+ // Bind timers to this mounted browser. Closing it must cancel delayed SSH
+ // disconnect retries before another test installs its own API handler.
+ const timers='const setTimeout=window.setTimeout.bind(window),clearTimeout=window.clearTimeout.bind(window);';
+ const result=await build({banner:{js:timers},entryPoints:[path.join(rootPath,'src',file)],bundle:true,format:'esm',platform:'node',packages:'external',loader:{'.css':'empty'},jsx:'automatic',write:false,plugins:[{name:'fixture-api',setup(b){b.onResolve({filter:/^@xterm\//},()=>({path:'terminal',namespace:'terminal'}));b.onLoad({filter:/.*/,namespace:'terminal'},()=>({contents:`export class Terminal {options={};cols=100;rows=28;loadAddon(){}open(el){el.testTerminal=this}onData(fn){globalThis.__terminalInput=fn;return {dispose(){}}}write(text){globalThis.__terminalWrites?.push(text)}dispose(){}focus(){}getSelection(){return globalThis.__terminalSelection??'selected'}selectAll(){globalThis.__terminalSelection='all terminal output'}attachCustomKeyEventHandler(fn){globalThis.__terminalKey=fn}clear(){}paste(text){globalThis.__terminalInput(text)}}export class FitAddon{fit(){}}`}));b.onResolve({filter:/\/api$/},()=>({path:'fixture-api',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export const setTokens=()=>{};export const clearTokens=()=>{};export const api=(...a)=>globalThis.__auditApi(...a);export const confirmedApi=(...a)=>globalThis.__auditConfirmed(...a);export function setDockerHost(id){localStorage.setItem('iclusters_docker_host',id);window.dispatchEvent(new Event('iclusters-connection'));}` }));}}]});
  const modulePath=path.join(directory,'component.mjs');fs.writeFileSync(modulePath,result.outputFiles[0].text);const module=await import(pathToFileURL(modulePath));return {module,cleanup:()=>fs.rmSync(directory,{recursive:true,force:true})};
 }
 async function mounted(file,props,api,mobile=true,strict=false,initialEntries=['/'],exportName='default',setup=()=>{}){
@@ -697,5 +700,42 @@ test('updates wait for terminal and file transfer sessions to finish',async()=>{
   await page.poll();
   assert.equal(install().disabled,false);
   assert.equal(page.posts(),0);
+ }finally{await page.close();}
+});
+
+test('exiting a page releases SSH with keepalive but a cached navigation preserves it',async()=>{
+ const closed=[];
+ const page=await mounted('components/SSHAccess.tsx',terminalProps,async(path,init)=>{
+  if(init?.method==='DELETE')closed.push([path,init.keepalive]);
+  return path.endsWith('/output')?new Response('{"closed":true}\n'):{};
+ });
+ try{
+  const leave=persisted=>page.dom.window.dispatchEvent(new page.dom.window.PageTransitionEvent('pagehide',{persisted}));
+  leave(true);
+  assert.deepEqual(closed,[]);
+  leave(false);
+  assert.deepEqual(closed,[['/ssh/session/fixture',true]]);
+ }finally{await page.close();}
+});
+
+test('the updater confirms a single disconnect and keeps unrelated sessions protected',async()=>{
+ const calls=[];
+ const page=await mounted('components/UpdateButton.tsx',{showLabel:true},async(path,init)=>{
+  if(init?.method==='DELETE'){calls.push([path,init.clusterProfile]);return {};}
+  return {enabled:true,available:true,state:'ready',activeConnections:calls.length?1:2,connections:calls.length?[]:[{id:'mine',mode:'sftp',target:'node:test'}]};
+ });
+ try{
+  await page.click(page.container.querySelector('button'));
+  const disconnect=()=>[...document.body.querySelectorAll('button')].find(b=>b.textContent==='Disconnect');
+  assert.match(document.body.textContent,/SFTP · node:test/);
+  page.dom.window.confirm=()=>false;
+  await page.click(disconnect());
+  assert.equal(calls.length,0);
+  page.dom.window.confirm=()=>true;
+  await page.click(disconnect());
+  assert.deepEqual(calls,[['/ssh/session/mine','default']]);
+  assert.equal(disconnect(),undefined);
+  assert.match(document.body.textContent,/Active connections: 1/);
+  assert.equal(document.body.querySelector('.modal-actions .primary').disabled,true);
  }finally{await page.close();}
 });

@@ -16,7 +16,7 @@ export {savedSSH,publicSavedSSH,deleteSavedSSH} from './ssh-credentials.js';
 const sessions=new Map(),grants=new Map();
 const failure=(message,status=400)=>Object.assign(new Error(message),{status});
 export function actionTarget(req){
- if(req.params.node&&/^proxmox\.(node\.power|service)$/.test(req.sshLabel||''))return `node:${req.params.node}`;
+ if(req.params.node&&/^proxmox\.(node\.power|service|guest\.hardware)$/.test(req.sshLabel||''))return `node:${req.params.node}`;
  if(req.params.provider==='proxmox'&&['vm','lxc'].includes(req.params.resourceType))return `node:${req.body.node}`;
  return null;
 }
@@ -154,10 +154,19 @@ export async function openGuestUpdate(id,user,loginId,resolveHost){
 }
 // Used only to assign transport rate limits. The route still checks the current user and role.
 export const localSession=id=>sessions.has(id);
-export function activeShellCount(){
+// Counting must not touch a session or extend its idle deadline. Keep the
+// global install guard, but only expose handles usable by this login.
+export function activeShellStatus(user,login){
  let count=0;
- for(const session of sessions.values())if(!session.closed&&!shellExpired(session))count++;
- return count;
+ const connections=[];
+ for(const [id,s] of sessions){
+  if(s.closed||shellExpired(s))continue;
+  count++;
+  if(user&&login&&s.user===user&&s.sessionId===login&&!s.updateChannel){
+   connections.push({id,mode:s.mode,target:s.target});
+  }
+ }
+ return {count,connections};
 }
 export function openShellOwner(id){
  const session=sessions.get(id);
