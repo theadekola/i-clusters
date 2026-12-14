@@ -4,7 +4,7 @@ import {storageAppliesToNode} from './storage-scope.js';
 import {runtimeEnvironment} from './runtime-configuration.js';
 import {validateBackupSelection,validateBackupStorage} from './backup-validation.js';
 import crypto from 'node:crypto';
-import {truenasTls} from './truenas-tls.js';
+import {truenasTls,truenasWebSocketUrl} from './truenas-tls.js';
 import WebSocket from 'ws';
 import { pve,request } from './connectors.js';
 
@@ -169,10 +169,8 @@ export async function truenas(method,params=[],env=runtimeEnvironment(),options=
 }
 async function truenasCall(method,params=[],env=runtimeEnvironment(),options={}){
   if(!truenasConfigured(env))throw httpError('TrueNAS is not configured',503);
-  const base=new URL(env.TRUENAS_URL);
-  if(base.protocol!=='https:')throw httpError('TrueNAS requires an HTTPS URL');
   const legacy=env.TRUENAS_API_MODE==='legacy';
-  const target=new URL(env.TRUENAS_WS_PATH||(legacy?'/websocket':'/api/current'),base);target.protocol='wss:';
+ const target=truenasWebSocketUrl(env);
   return new Promise((resolve,reject)=>{
     const ws=new WebSocket(target,{...truenasTls(env),maxPayload:32*1024*1024});
     let finished=false;
