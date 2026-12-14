@@ -354,7 +354,12 @@ try{
      mkdirSync(process.env.LAYOUT_SCREENSHOTS,{recursive:true});
      await dialog.screenshot({path:`${process.env.LAYOUT_SCREENSHOTS}/${width}-${route.replace(/[^a-z0-9]/gi,'_')}-details.png`});
     }
-    if(nodeInventoryRoute){await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});assert.ok(await trigger.evaluate(el=>el===document.activeElement));}
+    if(nodeInventoryRoute){
+     await page.keyboard.press('Escape');
+     await dialog.waitFor({state:'detached'});
+     // React restores focus during effect cleanup, which can follow DOM removal.
+     await page.waitForFunction(el=>el===document.activeElement,await trigger.elementHandle(),{timeout:1500});
+    }
    }
    if(guestInventoryRoute){
     const actions=page.locator('.vm-detail-actions'), resources=page.locator('.vm-resource-cards');
