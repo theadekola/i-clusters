@@ -46,5 +46,8 @@ test('explicit SSH trust replacement preserves saved records and rejects stale a
   assert.deepEqual(existingSSHHostPins('fixture',22,directory),[changed]);
   assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:first},Buffer.from('first public host key')),false);
   assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:changed},Buffer.from('changed public host key')),true);
+  revokeSSHHostTrust('fixture',22,[changed],directory);
+  assert.throws(()=>replaceSSHHostTrust('fixture',22,first,[changed],directory),{status:409});
+  assert.equal(verifySSHHostKey({host:'fixture',port:22,fingerprint:first},Buffer.from('first public host key')),false);
  }finally{if(oldDir===undefined)delete process.env.DATA_DIR;else process.env.DATA_DIR=oldDir;if(oldSecret===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=oldSecret;fs.rmSync(directory,{recursive:true,force:true})}
 });
