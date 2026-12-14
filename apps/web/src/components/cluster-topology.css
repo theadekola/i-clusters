@@ -96,3 +96,66 @@
  .cluster-topology .cluster-topology-node,.cluster-topology .cluster-topology-guest,.cluster-topology-root{padding:8px;gap:6px}
  .cluster-topology-legend{gap:8px}
 }
+
+/* Network map: cluster above hosts, guests grouped beneath their own host. */
+.cluster-topology-viewport:has(.network-tree){
+ container-type:inline-size;
+ background:radial-gradient(ellipse at 50% 0%,light-dark(#eef7ff,#0b1c39),transparent 70%),light-dark(#fafcff,#030c1d);
+}
+.network-tree{
+ --wire:light-dark(#157797,#69ddef);
+ --guest-width:clamp(185px,20cqw,258px);
+ --healthy:light-dark(#15803d,#80ef58);
+ --ink:light-dark(#132744,#f3f7ff);
+ --sub:light-dark(#344967,#cdd8ee);
+}
+.network-tree .topology-flow{flex-direction:column;align-items:center;gap:46px}
+.network-tree .cluster-topology-nodes{display:flex;align-items:flex-start;gap:clamp(32px,6cqw,100px)}
+.network-tree .cluster-topology-branch{display:flex;flex-direction:column;align-items:center;gap:40px;--node-flow:var(--wire)}
+.network-tree .topology-host-lane{padding:0}
+.network-tree .cluster-topology-guests{padding:0;gap:9px 16px}
+.network-tree .cluster-topology-guests>li{padding-left:26px}
+.network-tree :is(.cluster-topology-root,.cluster-topology-node,.cluster-topology-guest){
+ padding:4px;gap:12px;border:0;background:transparent;box-shadow:none;color:var(--ink);border-radius:10px;
+}
+.network-tree .cluster-topology-root{flex-direction:column;gap:3px;text-align:center}
+.network-tree .cluster-topology-node{width:max-content;min-width:150px;max-width:240px;gap:22px}
+.network-tree .cluster-topology-guest{min-height:54px;height:100%}
+.network-tree button:is(.cluster-topology-node,.cluster-topology-guest):hover{background:color-mix(in srgb,var(--wire) 10%,transparent)}
+.network-tree .topology-system-icon{width:36px;height:36px;flex:none;color:light-dark(#136bc5,#59cfff);background:none}
+.network-tree .topology-system-icon svg{width:100%;height:100%;stroke-width:2.7;filter:drop-shadow(0 0 5px color-mix(in srgb,currentColor 40%,transparent))}
+.network-tree .icon-lxc{color:light-dark(#7738cc,#b174ff)}
+.network-tree .icon-node{width:52px;height:56px}
+.network-tree .icon-node .topology-dot{right:-15px;top:calc(50% - 5px);width:11px;height:11px;border:none}
+.network-tree .icon-cluster{width:72px;height:60px}
+.network-tree .icon-cluster svg{fill:#397af2;stroke-width:1.7}
+.network-tree .icon-cluster i{display:none}
+.network-tree .topology-dot{fill:#91a1b9}
+.network-tree .topology-dot:is(.online,.running){fill:var(--healthy);background:var(--healthy)}
+.network-tree .topology-dot:is(.stopped,.offline){fill:light-dark(#cb2446,#ff6680)}
+.network-tree .topology-dot:is(.paused,.suspended){fill:light-dark(#ab6000,#ffbf47)}
+.network-tree .topology-system-label{gap:1px}
+.network-tree :is(.cluster-topology-root strong,.cluster-topology-node b){font-size:1.12rem}
+.network-tree .topology-system-state{font-size:.84rem;text-transform:uppercase;font-weight:700}
+.network-tree [data-online=true] small,.network-tree .topology-online .topology-system-state{color:var(--healthy)}
+.network-tree .topology-guest-meta{order:-1}
+.network-tree .topology-guest-identifier{font-size:1rem;font-weight:700;color:var(--ink)}
+.network-tree .cluster-topology-guest b{font-size:.93rem;font-weight:450;color:var(--sub)}
+.network-tree :is(.cluster-topology-ip,.cluster-topology-guest .topology-system-state){
+ position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+}
+.network-tree .cluster-topology-links path:not(.backup-link,.storage-link){--node-flow:var(--wire)}
+.network-tree .cluster-topology-links path[data-highlighted=true]{stroke:light-dark(#2446be,#fff)}
+@container (max-width:740px){
+ .network-tree{padding:16px;--guest-width:clamp(175px,41cqw,230px)}
+ .network-tree .cluster-topology-nodes{flex-direction:column;align-items:center;padding-left:20px}
+ .network-tree .cluster-topology-branch{--stack-branches:1;width:100%}
+}
+@container (max-width:460px){
+ .network-tree{--guest-width:clamp(180px,74cqw,300px)}
+ .network-tree .cluster-topology-guests{grid-template-columns:var(--guest-width)}
+}
+@container (min-width:461px){
+ .network-tree .last-single{grid-column:1/-1;width:calc(var(--guest-width) + 48px);max-width:100%;justify-self:center;box-sizing:border-box}
+}
+.network-tree .map-availability{animation-timing-function:ease-in-out}
