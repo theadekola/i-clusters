@@ -7,6 +7,7 @@ import {useEffect,useRef,useState} from 'react';
 import {api} from '../api';
 import {version as bundledVersion} from '../../package.json';
 export default function UpdateButton({showLabel=false}:{showLabel?:boolean}){
+ const [closing,setClosing]=useState('');
  const [open,setOpen]=useState(false);
  const [status,setStatus]=useState<any>(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[statusError,setStatusError]=useState(''),[checking,setChecking]=useState(false),[transient,setTransient]=useState(false),[requested,setRequested]=useState(false),[reconnecting,setReconnecting]=useState(false);
  const detected=useRef(''),started=useRef(false),previous=useRef(''),retry=useRef<()=>void>(()=>{}),check=useRef<{checkedAt:string;checkId?:string;time:number}|null>(null);
@@ -23,6 +24,23 @@ export default function UpdateButton({showLabel=false}:{showLabel?:boolean}){
   else if(started.current&&!result.pending&&result.state!=='updating'){started.current=false;setBusy(false);setSoftwareUpdating(false);notice(result.message,true);}
  }catch(e:any){if(active&&check.current&&Date.now()-check.current.time>150000){check.current=null;setRequested(false);notice('The update check did not finish. Check the updater service and try again.');}if(active&&isSoftwareUpdating()){setReconnecting(true);setStatusError('');notice(updatingMessage)}else if(active){if(started.current){started.current=false;setBusy(false);setStatusError('The server has not reconnected. Check update progress on the host before retrying.');}else setStatusError(e.message||'Update status is unavailable. Retry the connection.');}}finally{inFlight=false;if(active)setChecking(false);}};
  retry.current=()=>{void poll()};void poll();const timer=window.setInterval(()=>{void poll()},requested?1000:10000);return()=>{active=false;window.clearInterval(timer);};},[requested,showLabel]);
+ useEffect(()=>{
+  if(!open)return;
+  const refresh=()=>retry.current();
+  if(!statusError)refresh();
+  window.addEventListener('iclusters-session-closed',refresh);
+  return()=>window.removeEventListener('iclusters-session-closed',refresh);
+ },[open]);
+ const disconnect=async(id:string)=>{
+  if(!window.confirm('Disconnect this session? This may interrupt commands or file transfers.'))return;
+  setClosing(id);
+  notice('');
+  try{
+   // Updates belong to the controller even when reviewing from a cluster page.
+   await api(`/ssh/session/${encodeURIComponent(id)}`,{method:'DELETE',clusterProfile:'default'});
+  }catch(e:any){if(e.status!==404)notice(e.message);}
+  finally{setClosing('');retry.current();}
+ };
  const update=async()=>{notice('');setBusy(true);try{
   if(!status?.enabled&&!status?.configured){notice(status?.message||'Update service unavailable.');setBusy(false);return;}
   if(!status.available||!status.enabled||['failed','error'].includes(status.state)){const result=await api('/updates/check',{method:'POST'});check.current={checkedAt:result.checkedAt??status.checkedAt,checkId:result.checkId,time:Date.now()};notice('Checking GitHub for updates…');setRequested(true);setBusy(false);return;}
@@ -41,6 +59,15 @@ export default function UpdateButton({showLabel=false}:{showLabel?:boolean}){
  {installable&&<p aria-live="polite">{status.activeConnections>0?
   'Close active SSH and SFTP sessions before installing this update. Active connections: '+status.activeConnections:
   'The controller will restart briefly. Finish terminal work and file transfers before installing.'}</p>}
+ {installable&&status.activeConnections>0&&<>
+  {status.connections?.map(({id,mode,target}:{id:string;mode:string;target:string})=>
+   <div key={id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8}}>
+    <span style={{overflowWrap:'anywhere'}}>{mode==='sftp'?'SFTP':'SSH'} · {target}</span>
+    <button type="button" className="btn secondary" disabled={!!closing||running} onClick={()=>disconnect(id)}>Disconnect</button>
+   </div>)}
+  {status.activeConnections>(status.connections?.length??0)&&<p className="muted">Other connections must finish or be closed from their original session.</p>}
+  <button type="button" className="btn secondary" disabled={checking||!!closing} onClick={()=>retry.current()}>Refresh connections</button>
+ </>}
  <dl><dt>Software version</dt><dd>{status?.version||bundledVersion}</dd>{status?.buildNumber&&<><dt>Build number</dt><dd>{status.buildNumber}</dd></>}<dt>Installed revision</dt><dd><code>{status?.current||'Not reported'}</code></dd>{status?.channel&&<><dt>Release channel</dt><dd>{status.channel==='stable'?'Stable':'Development'}</dd></>}{status?.latestVersion&&<><dt>Available version</dt><dd>{status.latestVersion}</dd><dt>Release notes</dt><dd><a href={'https://github.com/theadekola/i-clusters/releases/tag/v'+encodeURIComponent(status.latestVersion)} target="_blank" rel="noreferrer">View published release</a></dd></>}<dt>Available revision</dt><dd><code>{status?.latest||'Not reported'}</code></dd>{status?.checkedAt&&Number.isFinite(Date.parse(status.checkedAt))&&<><dt>Last checked</dt><dd>{new Date(status.checkedAt).toLocaleString()}</dd></>}</dl>
  {!!status?.changes?.length&&<><h4>Update information</h4><ul>{status.changes.map((change:string,index:number)=><li key={index}>{change.replace(/\s+\(#\d+\)\s*$/,'')}</li>)}</ul></>}
  {!message&&status?.message&&<p>{status.message}</p>}

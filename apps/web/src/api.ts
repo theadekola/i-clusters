@@ -66,7 +66,7 @@ export async function api<T = any>(path: string, options: RequestInit & {cluster
   let token=getAccessToken();
   // Renew before a terminal write can race the end of its access token.
   // The shared lock also coordinates refreshes with dashboard requests.
-  if(token&&path.startsWith('/ssh/session/')){
+  if(token&&path.startsWith('/ssh/session/')&&!(options.keepalive&&options.method==='DELETE')){
    let expires=0;
    try{expires=Number(JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp)*1000;}catch{}
    if(expires&&expires<=Date.now()+45000&&await waitForRequest(refreshAccessToken(token),options.signal)){

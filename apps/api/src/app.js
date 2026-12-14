@@ -61,7 +61,7 @@ import {shellAction} from './shell-transport.js';
 import {flag,creationOptions,registerCreation,readCreationStatus,completeCreationHa} from './guest-create-options.js';
 import {bootstrapGuest} from './guest-bootstrap.js';
 import {targetSSHHost,assertGuestPlacement} from './ssh-target.js';
-import {localSession,activeShellCount,closeSessionAccess,openShellOwner,actionTarget,consumeGrant,connectSSH,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
+import {localSession,activeShellStatus,closeSessionAccess,openShellOwner,actionTarget,consumeGrant,connectSSH,publicSavedSSH,savedSSH,sftpOperation,deleteSavedSSH} from './ssh-access.js';
 import {providerDiagnostics} from './diagnostics.js';
 import {notifier} from './notifications.js';
 import {temperatureReport,physicalReportNodes,measurementBackups,inspectMeasurementBackup,restoreMeasurementBackup,deleteMeasurementBackup,measurementRetention,pruneMeasurementBackups} from './measurement-history.js';
@@ -256,15 +256,19 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
  app.post('/api/node-agents/pairing/status',authorize('owner'),(req,res)=>{res.set('Cache-Control','no-store');res.json(pairingStatus(req.body.code));});
  app.delete('/api/node-agents/:id',authorize('owner'),async(req,res)=>{revokeAgent(req.params.id);await audit(req,'node-agent.revoke',req.params.id,{},'success');res.json({ok:true});});
 
- const activeConnections=async()=>activeShellCount()+(brokerEnabled()?(await brokerCall('count')).count:0);
+ const activeConnections=async({sub,sid}={})=>{
+  const remote=brokerEnabled()?await brokerCall('count',sub,sid):{count:0};
+  const local=activeShellStatus(sub,sid);
+  return {activeConnections:local.count+remote.count,connections:[...local.connections,...(remote.connections||[])]};
+ };
  app.get('/api/updates',authorize('owner'),async(req,res)=>{
   res.set('Cache-Control','no-store');
   const status=updates.status();
-  if(status.available)status.activeConnections=await activeConnections();
+  if(status.available)Object.assign(status,await activeConnections(req.user));
   res.json(status);
  });
  app.post('/api/updates/check',authorize('owner'),(req,res)=>res.status(202).json(updates.check()));
- app.post('/api/updates',authorize('owner'),async(req,res)=>{if(await activeConnections())return res.status(409).json({error:'Close active SSH and SFTP sessions before installing this update.'});
+ app.post('/api/updates',authorize('owner'),async(req,res)=>{if((await activeConnections()).activeConnections)return res.status(409).json({error:'Close active SSH and SFTP sessions before installing this update.'});
   const result=updates.request(req.body?.revision);await audit(req,'software.update','iclusters',{revision:result.revision},'queued');res.status(202).json(result);});
 
  app.get('/api/connections/health',authorize('owner'),async(req,res)=>{res.set('Cache-Control','no-store');if(forceRead(req))void monitor.sample(true).catch(()=>{});const snapshot=await monitor.sample();res.json(connectionHealth({snapshot,cluster:publicCluster(clusterConfig()),direct:publicDocker(),nodes:agentNodes(),refreshing:!!monitor.isRefreshing?.(),configurations:Object.fromEntries(['truenas'].map(id=>{const c=configuration.resolve(id);return [id,{source:configuration.publicConfig(id).source,endpoint:c.TRUENAS_URL||null}]}))}));});
@@ -377,7 +381,18 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
      binding.port!==Number(req.body.port||22)||binding.fingerprint!==req.body.fingerprint)
      return res.status(403).json({error:'Verify the actual target SSH host before approving this action'});
    }else if(!['admin','owner'].includes(req.user.role))return res.status(403).json({error:'Shell access requires admin access'});
-   res.set('Cache-Control','no-store').json(await connectSSH(req.body,req.user.sub,req.user.sid));
+   const {sub,sid}=req.user;
+   const result=await connectSSH(req.body,sub,sid);
+   // A browser can leave while SSH authentication is still in progress.
+   if(result.id){
+    const discard=()=>{
+     const dispatch=brokerEnabled()&&!localSession(result.id)?brokerCall:shellAction;
+     void dispatch('close',sub,sid,{id:result.id}).catch(()=>console.error('SSH cleanup interrupted.'));
+    };
+    if(res.destroyed){discard();return;}
+    res.once('close',()=>{if(!res.writableFinished)discard();});
+   }
+   res.set('Cache-Control','no-store').json(result);
   }catch(e){
    res.status(e.status||400).json({error:e.message,fingerprint:e.fingerprint,...(['ssh_authentication_failed','ssh_connection_unavailable'].includes(e.code)?{code:e.code}:{})});
   }finally{
