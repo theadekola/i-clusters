@@ -57,8 +57,8 @@ export function hardwarePlan(ct,c,b){
  if(b.group==='disk'){
   const key=text(b.device,ct?/^(rootfs|mp\d+)$/:/^(scsi|ide|sata|virtio)\d+$/);
   if(!c[key])fail();
-  if(/media=cdrom/.test(c[key]))return {[key]:iso(b.media)+',media=cdrom'};
   if(String(c[key]).includes('cloudinit'))fail();
+  if(/media=cdrom/.test(c[key]))return {[key]:iso(b.media)+',media=cdrom'};
   return {disk:key,size:'+'+integer(b.grow,1,1048576)+'G'};
  }
  if(b.group==='network'){

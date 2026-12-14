@@ -23,8 +23,9 @@ test('TrueNAS accepts the historical jsonrpc alias and exposes the actual select
 test('TrueNAS defaults to no CA upload and preserves legacy CA verification choices',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'iclusters-nas-cert-'));
  try{const store=createConfigurationStore(dir,secret),base={TRUENAS_URL:'https://nas.test',TRUENAS_API_KEY:'secret'};
- assert.equal(validateConfiguration('truenas',base).TRUENAS_VERIFY_TLS,'false');
- store.save('truenas',base,{});assert.equal(store.resolve('truenas',{}).TRUENAS_VERIFY_TLS,'false');
+ assert.equal(validateConfiguration('truenas',base).TRUENAS_VERIFY_TLS,'true');
+ store.save('truenas',base,{});assert.equal(store.resolve('truenas',{}).TRUENAS_VERIFY_TLS,'true');
+ store.save('truenas',{TRUENAS_VERIFY_TLS:'false'},{});assert.equal(store.resolve('truenas',{}).TRUENAS_VERIFY_TLS,'false');
  store.save('truenas',{TRUENAS_VERIFY_TLS:'true'},{});assert.equal(store.environment({}).TRUENAS_VERIFY_TLS,'true');
  const {TRUENAS_VERIFY_TLS:ignored,...legacy}=store.resolve('truenas',{});
  const encrypted=createClusterStore(path.join(dir,'truenas.json'),secret,v=>v);encrypted.save({values:{...legacy,TRUENAS_CA_PEM:'legacy-ca'}});

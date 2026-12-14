@@ -1,10 +1,10 @@
-import {truenasTls} from './truenas-tls.js';
+import {truenasTls,truenasWebSocketUrl} from './truenas-tls.js';
 import WebSocket from 'ws';
 // A report authenticates once. Parallel one-request sockets can exhaust provider login/session limits.
 export function readTrueNASBatch(calls,env,{WebSocketImpl=WebSocket,timeoutMs=15000}={}){
  if(!Array.isArray(calls)||!calls.length||calls.length>16)throw Error('Invalid TrueNAS report batch');
- const base=new URL(env.TRUENAS_URL);if(base.protocol!=='https:')throw Error('TrueNAS requires an HTTPS URL');
- const legacy=env.TRUENAS_API_MODE==='legacy',target=new URL(env.TRUENAS_WS_PATH||(legacy?'/websocket':'/api/current'),base);target.protocol='wss:';
+ const legacy=env.TRUENAS_API_MODE==='legacy';
+ const target=truenasWebSocketUrl(env);
  return new Promise((resolve,reject)=>{
   const ws=new WebSocketImpl(target,{...truenasTls(env),maxPayload:32*1024*1024});
   let closed=false,authenticated=false,index=0,timer,retried=false;const results=[];

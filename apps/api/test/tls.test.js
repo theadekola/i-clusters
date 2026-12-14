@@ -69,6 +69,9 @@ await test('TLS connectors authenticate, surface provider errors and support bot
    delete process.env.TRUENAS_VERIFY_TLS;
    for(const mode of ['current','legacy']){
     const env={TRUENAS_URL:base,TRUENAS_API_KEY:'self-signed-key',TRUENAS_API_MODE:mode};
+    await assert.rejects(truenas('system.info',[],env),/self-signed certificate/);
+    await assert.rejects(readTrueNASBatch([['system.info']],env),/self-signed certificate/);
+    env.TRUENAS_VERIFY_TLS='false';
     assert.equal((await truenas('system.info',[],env)).hostname,'fixture-nas');
     assert.equal((await readTrueNASBatch([['system.info']],env))[0].value.hostname,'fixture-nas');
    }
