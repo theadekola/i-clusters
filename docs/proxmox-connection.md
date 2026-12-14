@@ -21,7 +21,7 @@ Use **Monitoring only** when your team needs visibility. The **Management** veri
 
 With privilege separation, the token can use only permissions granted to both the account and the token. This setup creates one user, one token and two permission entries. The `@pve` identity is for the Proxmox API. Use a Linux account and its own credentials for SSH.
 
-Enable Proxmox certificate verification wherever the connection form offers it. If Proxmox uses a private CA, provide the issuing public CA certificate. Re-enter the token secret when editing. Test a replacement token in i-Clusters before revoking the old one in Proxmox.
+New connections verify the Proxmox certificate by default. Existing connections retain their saved choice. If Proxmox uses a private CA, provide the issuing public CA certificate. Re-enter the token secret when editing. Test a replacement token in i-Clusters before revoking the old one in Proxmox.
 
 ## Troubleshoot permissions
 
@@ -76,3 +76,16 @@ See the [multi-cluster reporting audit](audits/2026-11-12-multi-cluster-reportin
 Open **Console** on a running VM or LXC container to access its Proxmox display inside i-Clusters. The controller opens the display using the selected cluster's management connection. The Proxmox user and its privilege-separated API token need **VM.Console** on that guest. The console is available before guest networking or SSH is configured. **Shell** opens an SSH session.
 
 The embedded viewer uses [noVNC 1.7.0](https://github.com/novnc/noVNC/tree/v1.7.0), distributed under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).
+
+## Permission checks by operation
+
+The management connection test checks the token at `/` for propagated `Sys.Audit`, `VM.Audit`, `VM.Allocate`, `VM.PowerMgmt`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.Disk`, `VM.Config.Network`, `VM.Config.Options`, `Datastore.Audit` and `Datastore.AllocateSpace`. It then checks node audit access and the applicable guest privileges on each visible guest. A restricted inventory can omit guests. Compare the returned list with your intended scope.
+
+| Workflow | Verification on the target |
+| --- | --- |
+| Guest or node console | Confirm VM.Console or Sys.Console on the specific resource. Protect interactive access separately from inventory. |
+| Guest backup and recovery | Check VM.Backup on the source, storage access and allocation on the destination. Restore to an unused ID on an isolated network and inspect application data. |
+| Network and firewall changes | Check the provider endpoint and resource ACLs for the installed VE release. Retain console access and verify connectivity before leaving the maintenance window. |
+| Monitoring and SSH | Review sensor availability and connector pairing separately. API token privileges do not authorize an SSH login. |
+
+See the [Proxmox VE API viewer](https://pve.proxmox.com/pve-docs/api-viewer/) for endpoint-specific permissions. Review the provider task log after submission, including asynchronous failures.

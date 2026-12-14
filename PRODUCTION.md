@@ -333,7 +333,7 @@ Published by The Adekola Team. Follow the [release policy](docs/release-policy.m
 
 ### TrueNAS certificate options
 
-The connection form requires an HTTPS endpoint, API key and API protocol. New connections accept self-signed certificates without a CA upload. Certificate verification is optional under Advanced certificate settings. With verification off, HTTPS encrypts traffic but does not verify server identity. Enable verification to use the system trust store or an optional private CA. Existing CA-based configurations retain verification unless explicitly changed. The setting applies to individual API requests and batched dashboard reports; it never disables TLS verification for other integrations.
+The connection form requires an HTTPS endpoint, API key and API protocol. New connections verify the server certificate by default. For a private CA, provide the trusted public CA certificate in Advanced certificate settings. With verification off, HTTPS encrypts traffic but does not verify server identity. Enable verification to use the system trust store or an optional private CA. Existing CA-based configurations retain verification unless explicitly changed. The setting applies to individual API requests and batched dashboard reports; it never disables TLS verification for other integrations.
 
 For environment-based verified connections, set `TRUENAS_VERIFY_TLS=true`. If using a private CA, also set `TRUENAS_TLS_CA=/run/iclusters/ca/truenas-ca.pem` to its mounted public certificate file.
 
