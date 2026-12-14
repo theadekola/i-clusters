@@ -198,6 +198,7 @@ export default function ClusterTopology({data,loading,error,networkMap=false,int
  {links.map(link=><path key={link.id} aria-hidden="true" style={link.style} className={link.kind&&`${link.kind}-link`} data-highlighted={link.target===highlighted} d={link.path}/>)}
  {networkMap&&<g aria-hidden="true">{links.filter(link=>link.active).map(link=>
   <g key={link.id} data-target={link.target} className="tree-junction">
+   <path className="map-availability" data-target={link.target} style={link.style} d={link.path} pathLength={100}/>
    {link.marker&&<circle cx={link.marker.x} cy={link.marker.y} r="4.8"/>}
    {link.cap&&<circle cx={link.cap.x} cy={link.cap.y} r="4.8"/>}
   </g>
@@ -222,7 +223,7 @@ export default function ClusterTopology({data,loading,error,networkMap=false,int
      {vlan&&<small className="topology-vlan-label">{connections.error?'VLAN unavailable':connections.loading&&!connections.data?'Loading VLAN…':vlanLabel(connections.data?.guests?.find((g:any)=>g.key===guest.key))}</small>}
     </span>
     {!ipAddress&&<small className="topology-guest-address">{address}</small>}
-   </span>{networkMap&&<i aria-hidden="true" className={`topology-dot ${status}`}/>}</button></li>})}</ul>:<p className="cluster-topology-empty">{node.status!=='online'?'Guest inventory unavailable while node state is offline or unconfirmed.':data?.nodeCoverage?.some((r:any)=>r.node===node.name&&r.status!=='available')?'No guests reported; node inventory is incomplete.':'No guests reported for this node.'}</p>}</li>)}</ul>:<p className="cluster-topology-empty">{loading?<ReportLoading/>:search?'No nodes or guests match your search.':'No nodes reported. Connect Proxmox to discover nodes, VMs and CTs.'}</p>}</div>
+   </span></button></li>})}</ul>:<p className="cluster-topology-empty">{node.status!=='online'?'Guest inventory unavailable while node state is offline or unconfirmed.':data?.nodeCoverage?.some((r:any)=>r.node===node.name&&r.status!=='available')?'No guests reported; node inventory is incomplete.':'No guests reported for this node.'}</p>}</li>)}</ul>:<p className="cluster-topology-empty">{loading?<ReportLoading/>:search?'No nodes or guests match your search.':'No nodes reported. Connect Proxmox to discover nodes, VMs and CTs.'}</p>}</div>
 
  {(drives||showBackup)&&<div className="topology-resource-layers">
  {drives&&<section className="topology-storage-layer" aria-label="Server storage"><h4>Storage</h4>{connections.error&&<p role="status">{connections.error}</p>}{connections.loading&&!connections.data?<ReportLoading/>:<>{topologyStorage(tree.nodes,error?[]:data?.storage||[],connections.error||error?[]:connections.data?.guests||[]).map(server=><div key={server.node} className="topology-server-storage" style={nodeStyle(server.node)}><h5 translate="no">{server.node}</h5><div className="topology-storage-pools">{server.pools.length?server.pools.map(pool=><div key={pool.name} className="topology-storage-pool" data-pool-kind="storage" data-pool-id={JSON.stringify([server.node,pool.name])} data-pool-guests={JSON.stringify(pool.guests)}><HardDrive size={24}/><b translate="no">{pool.name}</b><small>{pool.status}</small></div>):<small>No storage reported</small>}</div></div>)}<small>Lines show configured guest storage. Host bind mounts and unattached volumes are excluded.</small></>}</section>}
@@ -256,6 +257,7 @@ function SystemIcon({kind,status,tree}:{kind:string;status:string;tree:boolean})
    <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round">
     {vm?<><rect x="3" y="5" width="30" height="21" rx="2.6"/><path d="M18 26v5m-7 0h14"/></>
      :<><path d="M18 2 32 10v16l-14 8-14-8V10Z"/><path d="m4 10 14 8 14-8M18 18v16"/></>}
+    <circle className={`topology-dot ${status}`} cx={vm?18:11} cy={vm?15.5:20} r="3.8" stroke="none"/>
    </svg>
   </span>;
  }
@@ -263,7 +265,7 @@ function SystemIcon({kind,status,tree}:{kind:string;status:string;tree:boolean})
   <svg viewBox="0 0 96 60">
    <path d="M23 55a18 18 0 1 1 2-36C33-2 62-1 70 20a17.5 17.5 0 1 1 3 35Z" stroke="currentColor" strokeWidth="6"/>
    <path d="M12 40Q35 54 56 38T86 39Q86 52 73 52H23Q13 52 12 40" fill="#3666ff" opacity=".55"/>
-  </svg>
+  </svg><i className={`topology-dot ${status}`}/>
  </span>;
  if(tree&&kind==='node')return <span className="topology-system-icon icon-node" aria-hidden="true">
   <svg viewBox="0 0 56 60" fill="currentColor">
