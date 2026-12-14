@@ -1,10 +1,10 @@
 # Release and maintenance policy
 
-Developed by The Adekola Team.
+
 
 ## Source release and verification
 
-i-Clusters 1.0.0 is available through the source installer. Package manifests, root lockfile entries, build metadata and release notes identify the application version. The Git revision and build number distinguish builds of that version.
+The source tree identifies its version separately from publication. Check GitHub Releases for the latest published version. Package manifests, root lockfile entries, build metadata and release notes identify the application version. The Git revision and build number distinguish builds of that version.
 
 The [release notes](releases/v1.0.0.md) link to a passing check run. Each run reports its own source revision, test outcomes, deployment and recovery checks, component inventories and image scan results. Operators can review [workflow runs](https://github.com/theadekola/i-clusters/actions/workflows/checks.yml) for later changes. Scan reports include any unfixed findings.
 
