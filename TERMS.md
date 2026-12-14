@@ -1,6 +1,6 @@
 # Terms of use for the self-hosted application
 
-Updated 11 November 2026 by The Adekola Team.
+Updated 11 November 2026.
 
 ## Licence and scope
 

@@ -39,6 +39,7 @@ test('hardware writes require the corresponding edit permission and current gues
 });
 test('all VM device types allocate dedicated slots and reject unsafe values',()=>{
  const fields={storage:'local',size:'10',mapping:'device1',bridge:'vmbr0',media:'none',source:'local:import/image.raw'};
+ assert.throws(()=>hardwarePlan(false,{ide2:'local-lvm:vm-100-cloudinit,media=cdrom'},{group:'disk',device:'ide2',media:'none'}));
  const slots={disk:'scsi1',import:'scsi1',network:'net0',cd:'ide0',efi:'efidisk0',tpm:'tpmstate0',usb:'usb0',pci:'hostpci0',serial:'serial0',cloudinit:'ide0',audio:'audio0',rng:'rng0',virtiofs:'virtiofs0'};
  for(const [add,key] of Object.entries(slots))assert.deepEqual(Object.keys(hardwarePlan(false,{scsi0:'used'},{...fields,add})),[key]);
  for(const body of [{add:'usb',mapping:'/dev/test'},{add:'network',bridge:'a,tag=4'},{add:'import',storage:'local',source:'/etc/passwd'},{add:'efi',storage:'local:1'},{group:'cpu',cores:0}])

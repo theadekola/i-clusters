@@ -13,7 +13,7 @@ export function ClusterConnection({compact=false,createNew=false,label='Cluster 
  const [operation,setOperation]=useState<'open'|'test'|'save'|null>(null);
  const busy=operation!==null;
  const [accessMode,setAccessMode]=useState('management');
- const editTls=createNew||clusterId!=='default';
+
  const savedProfile=useRef('');
  const accessPanel=useRef<HTMLDivElement>(null);
  const accessIssue=/management access|permission report|API token|inventory access|PVEAdmin/i.test(error);
@@ -27,7 +27,7 @@ export function ClusterConnection({compact=false,createNew=false,label='Cluster 
   event.preventDefault();if(submitting.current)return;submitting.current=true;
   const form=event.currentTarget,values=new FormData(form),test=event.nativeEvent.submitter?.value==='test';
   setOperation(test?'test':'save');setError('');setMessage('');setNodes([]);
-  const body={name:values.get('name'),host:values.get('host'),port:Number(values.get('port')),tokenId:values.get('tokenId'),tokenSecret:values.get('tokenSecret'),verifyTls:editTls?values.get('verifyTls')==='on':cluster?.verifyTls===true,accessMode,management:accessMode==='management',...(editTls&&values.get('ca')?{ca:String(values.get('ca'))}:{})};
+  const body={name:values.get('name'),host:values.get('host'),port:Number(values.get('port')),tokenId:values.get('tokenId'),tokenSecret:values.get('tokenSecret'),verifyTls:values.get('verifyTls')==='on',accessMode,management:accessMode==='management',...(values.get('ca')?{ca:String(values.get('ca'))}:{})};
   try{const result:any=await api(`${createNew?'/cluster-profiles':'/connections/proxmox'}${test?'/test':''}`,{method:test||createNew?'POST':'PUT',body:JSON.stringify(body)});
    if(accessMode==='management'&&result.management?.verified!==true)throw Error('Proxmox management access was not confirmed. Check both PVEAdmin permission entries and retry.');
    setNodes(result.nodes);setMessage(`${test?'Connection verified':'Cluster saved'}. ${result.nodes.length} node(s) discovered.`);
@@ -46,7 +46,7 @@ export function ClusterConnection({compact=false,createNew=false,label='Cluster 
  <label>Proxmox API port<input name="port" type="number" required min={1} max={65535} defaultValue={cluster?.port||8006}/></label>
  <label>API token ID<input name="tokenId" required defaultValue={cluster?.tokenId||''} placeholder="iclusters@pve!hub"/><small>Use the full ID, for example iclusters@pve!hub. {accessMode==='monitoring'?'Use a PVEAuditor token for inventory and monitoring.':'Assign PVEAdmin at / with Propagate to both the user and API token.'}</small></label>
  <label className="cluster-wide">API token secret<input name="tokenSecret" type="password" autoComplete="new-password" required placeholder="Enter token secret"/><small>Secrets are never returned to your browser. Re-enter the secret when editing.</small></label>
- {editTls&&<><label className="cluster-wide"><input type="checkbox" name="verifyTls" defaultChecked={createNew||cluster?.verifyTls===true}/> Verify the Proxmox TLS certificate</label><label className="cluster-wide">Trusted CA certificate (optional)<textarea name="ca" placeholder="PEM certificate"/></label></>}
+ <><label className="cluster-wide"><input type="checkbox" name="verifyTls" defaultChecked={cluster?.verifyTls!==false}/> Verify the Proxmox TLS certificate</label><label className="cluster-wide">Trusted CA certificate (optional)<textarea name="ca" placeholder="PEM certificate"/></label></>
  <details className="cluster-wide cluster-setup-guide" aria-label="Proxmox user and token setup">
  <summary>Create your Proxmox user and API token<ChevronDown size={20} aria-hidden="true"/></summary>
  <ol>
@@ -60,7 +60,6 @@ export function ClusterConnection({compact=false,createNew=false,label='Cluster 
  <p>Guest OS details require the QEMU Guest Agent. Connect Docker hosts separately for Docker management. Your @pve account is not a Linux SSH account.</p>
  <a href={documentation.proxmoxToken} target="_blank" rel="noopener noreferrer">Proxmox user and API token documentation</a>
  </details>
- {!editTls&&<p className="muted cluster-wide">New connections accept self-signed Proxmox HTTPS certificates. Existing certificate-verification settings are retained when editing. Connection details are encrypted on the server.</p>}
  {error&&(accessIssue&&accessMode==='management'?<div ref={accessPanel} role="alert" className="login-error cluster-wide cluster-access-checklist"><p>Check that all four Proxmox settings are configured, then test the connection again.</p><ol><li><strong>User account:</strong> Enabled, with the correct realm.</li><li><strong>User permission:</strong> PVEAdmin at / with Propagate enabled.</li><li><strong>API token:</strong> Full user@realm!token ID, correct secret, unexpired, with Privilege Separation enabled.</li><li><strong>Token permission:</strong> PVEAdmin at / with Propagate enabled.</li></ol><details><summary>Technical details</summary><p>{error}</p></details></div>:<p role="alert" className="login-error cluster-wide">{error}</p>)}{message&&<p role="status" className="cluster-wide">{message}</p>}
  {!!nodes.length&&<ul className="cluster-wide">{nodes.map(n=><li key={n.name}>{n.name} — {n.status||'Unknown'}</li>)}</ul>}
  <div className="modal-actions cluster-wide"><button className="btn secondary" type="button" disabled={busy} onClick={close}>Cancel</button><button className="btn secondary" type="submit" value="test" aria-busy={operation==='test'} disabled={busy}>{operation==='test'?'Testing Connection…':'Test Connection'}</button><button className="btn primary" type="submit" value="save" aria-busy={operation==='save'} disabled={busy}>{operation==='save'?'Connecting…':'Save'}</button></div>
