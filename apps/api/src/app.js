@@ -362,7 +362,11 @@ export function createApp({guestConsole=createProxmoxConsole(),profiles=process.
   if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
   const recovery=(expected,revoked=false)=>({host,port,expected,revoked,canReplace:req.user.role==='owner'&&!action});
   const revoked=revokedSSHHostPins(host,port);
-  if(revoked.length)return res.status(409).json({error:'SSH host verification is required before continuing.',code:'ssh_host_key_changed',...recovery(revoked,true)});
+  if(revoked.length){
+   const review=recovery(revoked,true);
+   const candidate=review.canReplace&&req.secure?await probeSSHIdentity(host,port):null;
+   return res.status(409).json({error:'SSH host verification is required before continuing.',code:'ssh_host_key_changed',...review,candidate:candidate&&!revoked.includes(candidate)?candidate:null});
+  }
   try{await connectSSH({host,port:req.body.port,target:req.body.target,username:'host-key-probe',password:'unused'},req.user.sub);}catch(e){if(e.fingerprint){const saved=savedSSH(req.user.sub,req.body.target,req.body.mode);const port=Number(req.body.port||22),expected=existingSSHHostPins(host,port);
    if(classifySSHIdentity(e.fingerprint,expected)==='changed')return res.status(409).json({error:'SSH host key changed. Connection blocked.',code:'ssh_host_key_changed',host,port,expected,canReplace:req.user.role==='owner'&&!action});
    const trust=trustSSHHost(host,req.body.port||22,e.fingerprint,saved&&saved.host===host&&saved.port===Number(req.body.port||22)?saved.fingerprint:undefined);for(const [key,value] of approvalHosts)if(value.expires<Date.now())approvalHosts.delete(key);if(action)approvalHosts.set(`${req.user.sub}:${req.body.target}`,{host,port:Number(req.body.port||22),fingerprint:e.fingerprint,expires:Date.now()+300000});return res.json({host,fingerprint:e.fingerprint,trust:trust.source});}
@@ -568,7 +572,7 @@ read('/proxmox/node/:node/logs',async req=>({logs:await pve(`/nodes/${encode(req
   const {host,expected,verifiedFingerprint}=req.body,port=Number(req.body.port);
   if(!req.secure||req.body.confirm!==true)throw httpError('Approve SSH trust replacement over HTTPS.');
   if(typeof host!=='string'||!host||/[\s/]/.test(host)||!Number.isInteger(port)||port<1||port>65535)throw httpError('Invalid SSH endpoint.');
-  const revoked=revokedSSHHostPins(host,port),pins=revoked.length?revoked:existingSSHHostPins(host,port);
+  const pins=revokedSSHHostPins(host,port);
   if(!pins.length||!Array.isArray(expected)||pins.length!==expected.length||!pins.every(pin=>expected.includes(pin)))throw httpError('SSH trust changed. Recheck the endpoint.',409);
   const observed=await probeSSHIdentity(host,port);
   if(!observed||observed!==verifiedFingerprint)throw httpError('The fingerprint does not match the SSH host. Check it in the trusted console.',409);

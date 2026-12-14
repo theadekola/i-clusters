@@ -65,6 +65,7 @@ export function replaceSSHHostTrust(host,port,observed,expected,directory=proces
  const revoked=revokedSSHHostPins(host,port,directory),pins=revoked.length?revoked:existingSSHHostPins(host,port,directory);
  if(revoked.includes(observed)||JSON.stringify([...pins].sort())!==JSON.stringify([...new Set(expected)].sort())||pins.every(v=>v===observed))throw fail('SSH trust changed since review. Recheck the selected node.');
  const records=readKnownHosts(directory),endpoint=hostEndpoint(host,port),previous=records[endpoint];
+ if(previous?.superseded?.includes(observed))throw fail('A previously revoked SSH key cannot be reused.');
  records[endpoint]={host,port:Number(port),fingerprint:observed,enrolledAt:new Date().toISOString(),superseded:[...new Set([...(previous?.superseded||[]),...pins])].filter(v=>v!==observed)};
  writeKnownHosts(directory,records);
  return {fingerprint:observed};

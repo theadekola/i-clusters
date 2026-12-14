@@ -1090,14 +1090,14 @@ test('restore uses a numeric stepper, suggests a free ID and blocks occupied IDs
  }finally{await page.close();}
 });
 
-test('changed SSH key requires explicit replacement and a fresh fingerprint check',async()=>{
+for(const target of ['vm:pve1:101','lxc:pve1:102','node:pve1'])test('changed SSH key requires explicit replacement and a fresh fingerprint check for '+target,async()=>{
  const host='192.0.2.101',oldKey='SHA256:'+'A'.repeat(43),newKey='SHA256:'+'B'.repeat(43);
  let revoked=false,replaced=false,probes=0;
- const page=await mounted('components/SSHAccess.tsx',{target:'vm:pve1:101',host,onConnected:()=>{}},async(path,init)=>{
+ const page=await mounted('components/SSHAccess.tsx',{target,host,onConnected:()=>{}},async(path,init)=>{
   if(path==='/ssh/fingerprint'){
    probes++;
    if(replaced)return {fingerprint:newKey};
-   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_host_key_changed',host,port:22,expected:[oldKey],canReplace:true}});
+   throw Object.assign(Error('Connection blocked.'),{body:{code:'ssh_host_key_changed',host,port:22,expected:[oldKey],canReplace:true,revoked,candidate:revoked?newKey:null}});
   }
   if(path==='/ssh/host-trust/revoke'){assert.deepEqual(JSON.parse(init.body),{host,port:22,expected:[oldKey],confirm:true});revoked=true;return {ok:true};}
   assert.equal(path,'/ssh/host-trust/replace');
@@ -1110,14 +1110,14 @@ test('changed SSH key requires explicit replacement and a fresh fingerprint chec
   assert.equal(button(page.container,'Retry SSH verification'),undefined);
   await page.click(button(page.container,'Revoke SSH verification'));
   assert.equal(revoked,true);assert.equal(replaced,false);
-  assert.equal(button(page.container,'Verify and replace').disabled,true);
-  assert.equal(page.container.querySelector('[role=alert]'),null);
-  assert.deepEqual([...page.container.querySelectorAll('.ssh-dialog-footer button')].map(el=>el.textContent),['Verify and replace','Cancel','Connect']);
-  const input=page.container.querySelector('.ssh-trust-review input');
-  await act(async()=>{Object.getOwnPropertyDescriptor(page.dom.window.HTMLInputElement.prototype,'value').set.call(input,'256 '+newKey+' root@host (ED25519)');input.dispatchEvent(new page.dom.window.Event('input',{bubbles:true}));});
+  await waitForProbe();
+  assert.equal(button(page.container,'Verify and replace').disabled,false);
+  assert.equal(page.container.querySelector('.ssh-trust-review input'),null);
+  assert.equal(page.container.querySelector('.ssh-trust-review code').textContent,newKey);
+  assert.equal(button(page.container,'Connect').disabled,true);
   await page.click(button(page.container,'Verify and replace'));
   await waitForProbe();
-  assert.equal(replaced,true);assert.equal(probes,2);
+  assert.equal(replaced,true);assert.equal(probes,3);
   assert.equal(button(page.container,'Connect').disabled,false);
  }finally{await page.close();}
 });
