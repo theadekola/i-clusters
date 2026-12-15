@@ -607,6 +607,10 @@ try{
    }
    const problems=await page.evaluate(()=>{
     const issues=[];
+    const headerSearch=document.querySelector('.topbar .global-refresh + #workspace-search');
+    if(!headerSearch?.querySelector('input[type=search]')?.getClientRects().length ||
+       !headerSearch.nextElementSibling?.matches('.top-actions'))issues.push('Shared search missing between refresh and notifications');
+    if(document.querySelector('main.content input[aria-label^="Search "]:not([role=dialog] *)'))issues.push('Duplicate page search');
     if(document.documentElement.scrollWidth>innerWidth+1)issues.push('Page has horizontal overflow');
     for(const grid of document.querySelectorAll('.metric-grid')){
      const cards=[...grid.children].filter(el=>el.getBoundingClientRect().width);
@@ -908,7 +912,7 @@ try{
    await page.getByRole('link',{name:'Delivery History',exact:true}).click();
    const toolbar=page.locator('.delivery-history-page .notification-toolbar');await toolbar.waitFor();
    const tops=await toolbar.locator(':scope > label,:scope > select').evaluateAll(fields=>fields.map(f=>Math.round(f.getBoundingClientRect().top)));
-   assert.equal(tops.length,5);if(width>900)assert.equal(new Set(tops).size,1);
+   assert.equal(await toolbar.locator('input').count(),0);assert.equal(tops.length,4);if(width>900)assert.equal(new Set(tops).size,1);
    await page.getByLabel('Notification details sample').click();
    await page.getByRole('dialog').getByRole('heading',{name:'Notification Delivery Details'}).waitFor();
    await page.keyboard.press('Escape');await page.getByRole('link',{name:'Back to Integrations'}).click();
@@ -1029,7 +1033,7 @@ try{
    if(width<=800)await page.locator('.nav-toggle').click();
    await profile.click();await page.locator('.sidebar-popover [role=menuitem]').first().waitFor();await page.keyboard.press('Escape');assert.equal(await profile.evaluate(e=>e===document.activeElement),true);
    if(width<=800)await page.keyboard.press('Escape');
-   await page.goto(base+'settings?tab=Appearance');await page.locator('#interface-language').waitFor();const search=page.locator('.settings-page input[type=search],.settings-search input').first();await search.fill('language');const saved=await search.elementHandle();await trigger.click();await page.locator('#header-language-options [data-locale="fr-FR"]').click();await page.waitForFunction(()=>document.documentElement.lang==='fr-FR');assert.equal(await page.locator('#interface-language').innerText(),'Français');assert.equal(await search.inputValue(),'language');assert.equal(await saved.evaluate(e=>e===document.querySelector('.settings-page input[type=search],.settings-search input')),true);
+   await page.goto(base+'settings?tab=Appearance');await page.locator('#interface-language').waitFor();const search=page.locator('#workspace-search input').first();await search.fill('language');const saved=await search.elementHandle();await trigger.click();await page.locator('#header-language-options [data-locale="fr-FR"]').click();await page.waitForFunction(()=>document.documentElement.lang==='fr-FR');assert.equal(await page.locator('#interface-language').innerText(),'Français');assert.equal(await search.inputValue(),'language');assert.equal(await saved.evaluate(e=>e===document.querySelector('#workspace-search input')),true);
    await page.locator('#interface-language').click();await page.locator('#interface-language-options [data-locale="de-DE"]').click();await page.waitForFunction(()=>document.documentElement.lang==='de-DE');assert.equal(await trigger.innerText(),'DE');await trigger.click();await page.locator(`#header-language-options [data-locale="${auditLocale}"]`).click();await page.waitForFunction(locale=>document.documentElement.lang===locale,auditLocale);
    if(process.env.LAYOUT_SCREENSHOTS){await page.goto(base);await trigger.waitFor();await page.screenshot({path:`${process.env.LAYOUT_SCREENSHOTS}/${width}-header-controls.png`})}
   }
@@ -1086,7 +1090,7 @@ try{
    await page.reload();await account.locator('.account-identity').waitFor();
    await page.goBack();await page.locator('.users-list').waitFor();
    for(const [locale,code,name,title] of languageChoices){
-    await page.goto(base+'settings?tab=Appearance');await page.locator('#interface-language').waitFor();const search=page.locator('.settings-page input[type=search],.settings-search input').first();await search.fill('language');const saved=await search.elementHandle();await page.locator('#interface-language').click();const options=page.locator('.language-options [role=option]');assert.equal(await options.count(),5);assert.equal(await options.locator('img').count(),0);await page.locator(`[data-locale="${locale}"]`).click();await page.waitForFunction(locale=>document.documentElement.lang===locale,locale);assert.equal(await saved.evaluate(element=>element===document.querySelector('.settings-page input[type=search],.settings-search input')) ,true,'Language switching retains the form element');assert.equal(await search.inputValue(),'language');assert.equal(await page.locator('#interface-language').innerText(),name);assert.equal(await page.evaluate(()=>localStorage.getItem('iclusters_access_token')),'layout-fixture');assert.equal(await page.evaluate(()=>document.documentElement.dir),'ltr');
+    await page.goto(base+'settings?tab=Appearance');await page.locator('#interface-language').waitFor();const search=page.locator('#workspace-search input').first();await search.fill('language');const saved=await search.elementHandle();await page.locator('#interface-language').click();const options=page.locator('.language-options [role=option]');assert.equal(await options.count(),5);assert.equal(await options.locator('img').count(),0);await page.locator(`[data-locale="${locale}"]`).click();await page.waitForFunction(locale=>document.documentElement.lang===locale,locale);assert.equal(await saved.evaluate(element=>element===document.querySelector('#workspace-search input')) ,true,'Language switching retains the form element');assert.equal(await search.inputValue(),'language');assert.equal(await page.locator('#interface-language').innerText(),name);assert.equal(await page.evaluate(()=>localStorage.getItem('iclusters_access_token')),'layout-fixture');assert.equal(await page.evaluate(()=>document.documentElement.dir),'ltr');
     await page.goto(base);await page.getByRole('heading',{name:title,exact:true}).waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem('iclusters_language')),locale);
     if(locale==='fr-FR'){
      await page.getByRole('link',{name:'Rapports de performances',exact:true}).click();

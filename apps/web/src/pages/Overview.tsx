@@ -1,3 +1,5 @@
+import {guestLocation,nodeLocation,serviceLocation} from '../resource-links';
+import {PageFilter} from '../components/WorkspaceSearch';
 import {translate,useLocale} from '../i18n/locale';
 import {useClusterProfiles} from '../cluster-profiles';
 import './overview-workspace.css';
@@ -11,12 +13,12 @@ import '../backup-status.css';
 import {proxmoxAvailability} from '../proxmox-availability';
 import OverviewTraffic from './OverviewTraffic';
 import './overview-design.css';
-import {Layers,ChartColumn,ArrowUpRight,List,CheckCircle2,Lock,User,Search} from 'lucide-react';
+import {Layers,ChartColumn,ArrowUpRight,List,CheckCircle2,Lock,User} from 'lucide-react';
 import {dashboardWidgets,loadDashboardWidgets} from '../dashboard-preferences';
 import {serviceGuidance} from '../service-guidance';
 import {overviewData} from '../overview-data';
 import {createPortal} from 'react-dom';
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useState} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
 import {Server,Monitor,Container,Bell,Archive,Plus,Activity,ShieldCheck,Network,RefreshCw,Box,Database,Globe,ChevronRight} from 'lucide-react';
 import {useApi} from '../hooks';
@@ -24,42 +26,6 @@ import {api} from '../api';
 import {Card,Modal,usePopupSuccess} from '../components/UI';
 const percent=(value:any)=>typeof value==='number'?`${Math.round(value)}%`:'Unknown';
 const widgets=dashboardWidgets;
-function guestLocation(type:string,node:string,id:string){
- return '/proxmox?'+new URLSearchParams({tab:type==='lxc'?'LXC Containers':'Virtual Machines',inventoryNode:node,guest:String(id)});
-}
-function nodeLocation(node:string,service=''){return '/proxmox?'+new URLSearchParams({tab:'Nodes',node,inventoryNode:node,nodeTab:service?'Services':'Overview',...(service?{service}:{})})}
-function serviceLocation(row:any){
- if(row.source==='Proxmox guest API'||row.kind==='Docker container'&&!row.containerId)return '/?'+new URLSearchParams({service:row.id});
- if(row.containerId)return '/docker?'+new URLSearchParams({tab:'Containers',host:row.hostId||'direct',container:row.containerId});
- const guest=/^proxmox:(qemu|lxc):(\d+)$/.exec(row.id)||/(qemu|lxc)\/(\d+)/.exec(row.id);
- if(guest)return guestLocation(guest[1],row.node||row.host,guest[2]);
- return nodeLocation(row.node||row.host,row.name);
-}
-function ResourceSearch({nodes,guests,inventory}:{nodes:any[],guests:any[],inventory:any[]}){
- const [value,setValue]=useState('');
- const field=useRef<HTMLInputElement>(null);
- useEffect(()=>{
-  const open=(e:KeyboardEvent)=>{
-   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&field.current?.offsetWidth){
-    e.preventDefault();field.current.focus();
-   }
-  };
-  window.addEventListener('keydown',open);
-  return ()=>window.removeEventListener('keydown',open);
- },[]);
- const slot=document.getElementById('overview-search');
- if(!slot)return null;
- const query=value.trim().toLowerCase();
- const results=query?[
-  ...nodes.map(n=>[n.name,nodeLocation(n.name)]),
-  ...guests.map(g=>[g.name+' · '+g.id,guestLocation(g.type,g.node,g.id)]),
-  ...inventory.map(r=>[r.name+' · '+r.host,serviceLocation(r)])
- ].filter(([name])=>name.toLowerCase().includes(query)).slice(0,7):[];
- return createPortal(<div className="dash-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setValue('')}} onKeyDown={e=>{if(e.key==='Escape')setValue('')}}>
-  <Search size={16}/><input type="search" ref={field} value={value} onChange={e=>setValue(e.target.value)} aria-label="Search resources" placeholder="Search nodes, VMs, containers, services…"/><kbd>Ctrl + K</kbd>
-  {query&&<div>{results.length?results.map(([label,to],i)=><Link key={i} to={to} onClick={()=>setValue('')}>{label}</Link>):'No results found'}</div>}
- </div>,slot);
-}
 export default function Overview(){
  const locale=useLocale();
  const session=useApi<any>('/auth/me',null);const operator=['operator','admin','owner'].includes(session.data?.user?.role);
@@ -139,7 +105,7 @@ export default function Overview(){
   <div><i className={'dash-dot '+(healthy?'ok':providerOffline?'bad':'')}/>{healthy?'Healthy':providerOffline?'Offline':'Unknown'}</div></div>
   {resourcesFresh&&inventoryKnown&&<small>{nodes.length} Nodes · {stats[1].value} VMs · {stats[2].value} CTs</small>}
  </Link>,sidebar)}
- <ResourceSearch nodes={nodes} guests={guests} inventory={inventory}/>
+
  <div className="overview-toolbar"><div><div className="dash-hello">{hour<12?'Good morning':hour<18?'Good afternoon':'Good evening'}{first&&', '+first} 👋</div>
  <h1>i-Clusters <em>Dashboard</em></h1><p>{!dashboard?<ReportLoading message="Loading infrastructure"/>:<><span className={`status-dot ${!resourcesFresh||providerOffline||offlineNodes||attention.error||attentionCount||backupError||backupErrors.length||configured!==reachable?'warning':''}`}/>{providerOffline?<>{'Proxmox Cluster'} · {'Offline'}</>:!resourcesFresh?'Unknown':attention.error?'Alert status unavailable':attentionCount?`${attentionCount} item(s) need attention`:backupError||backupErrors.length?'Backup inventory needs attention':configured===0?'Connect a cluster to discover infrastructure':offlineNodes?'Needs attention':configured===reachable?'Manage your infrastructure, applications and digital services in one platform.':data.services.some((s:any)=>s.status==='error')?'Connection failed':data.services.some((s:any)=>s.status==='pending')?'Refreshing':'Limited access'}</>}</p></div><div className="dash-pills">{[[healthy,'Cluster Operational'],[resourcesFresh&&configured>0&&configured===reachable,'All Services Healthy'],[backupKnown&&!backupError&&!!backupCount,'Backups available']].map(([ok,label])=>ok===true?<span key={String(label)}><CheckCircle2/>{label}</span>:null)}</div><div className="overview-controls"><select disabled={!dashboard} aria-label="Select node" value={node} onChange={e=>setNode(e.target.value)}><option value="">All Nodes</option>{(data.nodes||[]).map((n:any)=><option key={n.name}>{n.name}</option>)}</select><div className="action-row"><button className="btn primary" onClick={()=>setCustomize(true)}><Plus size={15}/>Add Widget</button><RefreshButton className="icon-btn" aria-label="Refresh live measurements" aria-busy={loading||refreshing} disabled={loading||refreshing} onClick={forceRefresh}><RefreshCw size={16}/></RefreshButton></div></div></div>
  {(error||failure||attention.error)&&<p className="login-error" role="alert">{error&&dashboard&&lastSuccess&&<>Showing last known data from {new Date(lastSuccess).toLocaleTimeString()}. </>}{error||failure||attention.error}</p>}
@@ -203,7 +169,7 @@ export default function Overview(){
  {has('guests')&&<Card><div className="widget-heading"><h3>Top VMs & CTs by Resource Usage</h3><Link to="/proxmox">View All</Link></div>{guests.filter((g:any)=>['qemu','lxc'].includes(g.type)).sort((a:any,b:any)=>(b.cpu??-1)-(a.cpu??-1)).slice(0,5).map((g:any)=><Link className="guest-preview" to={guestLocation(g.type,g.node,g.id)} key={g.id}><span className={`guest-kind-icon ${g.type}`} aria-label={g.type==='lxc'?'LXC container':'Virtual machine'}>{g.type==='lxc'?<Box size={20}/>:<Monitor size={20}/>}</span><div><b>{g.name}</b><small>{g.type==='lxc'?'CT':'VM'} {g.id} · {g.node}</small></div><div className="mini-meter"><span style={{width:`${Math.min(g.cpu??0,100)}%`}}/></div><b>{percent(g.cpu)}</b></Link>)}{!guests.length&&<p className="muted">No guests visible to the connected token.</p>}</Card>}
  {has('actions')&&<Card><div className="widget-heading"><h3>Quick Actions</h3></div><div className="quick-grid">{[['Create VM','/proxmox?action=Create%20VM',Monitor],['Create CT','/proxmox?action=Create%20CT',Box],['Docker Containers','/docker',Container],['Run Backup','/backups?action=Run%20Backup',Archive],['Network Map','/network',Network]].map(([name,path,Icon]:any)=><button className="btn secondary" key={name} disabled={['Create VM','Create CT','Run Backup'].includes(name)&&!operator} onClick={()=>navigate(path)}><Icon size={18}/><span>{name}</span><ChevronRight size={13}/></button>)}</div></Card>}
  {has('backups')&&<Card className="backup-status-widget"><div className="widget-heading"><h3>Backup Status</h3><Link to={restorePointsPath}>View All</Link></div><div className="backup-number"><Archive size={34}/><strong>{backupCount!==null?backupCount:missingBackup}</strong><span>{backupError?'Last known backup archives':backupKnown?'Available backup archives':'Verified backup archives'}</span></div><p>{jobsKnown?jobs.length:archiveLoading?<ReportLoading/>:'Unknown'} configured jobs · {jobsKnown?jobs.filter((j:any)=>![0,false,'0'].includes(j.enabled)).length:archiveLoading?<ReportLoading/>:'Unknown'} enabled</p>{!backupKnown&&!archiveLoading&&<p className="muted">{backupCount===null?'Available backups could not be confirmed.':'Available backups are shown. Some destinations could not be checked.'}</p>}<div className="backup-node-actions">{backupProblems.map(problem=><div key={problem.node}><strong>{problem.node}</strong><small>{Array.from(new Set(problem.issues.map((issue:any)=>issue.storage||'Backup inventory unavailable'))).join(', ')}</small><Link className="btn secondary small" to={`/backups?tab=Destinations&node=${encodeURIComponent(problem.node)}`}>Check {problem.node} backups</Link><details><summary>Problem details</summary>{problem.issues.map((issue:any,index:number)=><p key={index}>{issue.message}{issue.help&&<small>{issue.help}</small>}</p>)}</details></div>)}</div>{(backupError||backupOtherErrors.length>0)&&<details className="backup-other-issues"><summary>Backup inventory details</summary><p role="alert">{backupError||backupOtherErrors.join('; ')}</p><Link className="btn secondary small" to="/backups?tab=Destinations">Check backup destinations</Link></details>}<small className="muted">Stored archives on connected Proxmox backup destinations. Shared archives are counted once.</small></Card>}
- {has('services')&&<Card className="overview-inventory"><div className="widget-heading"><h3>Automatically Discovered Services</h3><input aria-label="Search services" placeholder="Search services or host…" value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="compact-services">{resources.slice(0,60).map((r:any)=><Link to={serviceLocation(r)} key={r.id}><Activity size={15}/><div><b>{r.name}</b><small>{r.host} · {r.kind}</small></div><span className={`badge ${['running','online'].includes(r.status)?'green':'gray'}`}>{r.status}</span></Link>)}{!resources.length&&<p className="muted">No services visible yet. Saving a cluster starts automatic API discovery.</p>}</div>{resources.length>60&&<p className="muted">Showing 60 matches. Narrow your search to see more matches.</p>}
+ {has('services')&&<Card className="overview-inventory"><div className="widget-heading"><h3>Automatically Discovered Services</h3><PageFilter apply={setSearch}><input aria-label="Search services" placeholder="Search services or host…" value={search} onChange={e=>setSearch(e.target.value)}/></PageFilter></div><div className="compact-services">{resources.slice(0,60).map((r:any)=><Link to={serviceLocation(r)} key={r.id}><Activity size={15}/><div><b>{r.name}</b><small>{r.host} · {r.kind}</small></div><span className={`badge ${['running','online'].includes(r.status)?'green':'gray'}`}>{r.status}</span></Link>)}{!resources.length&&<p className="muted">No services visible yet. Saving a cluster starts automatic API discovery.</p>}</div>{resources.length>60&&<p className="muted">Showing 60 matches. Narrow your search to see more matches.</p>}
  {data.services?.filter((s:any)=>['error','partial','offline'].includes(s.status)).map((s:any)=><details className="permission-help" key={s.name}><summary>{s.name}: {s.status} — connection details</summary><p>{s.error}</p><p>{serviceGuidance(s)}</p><Link className="btn secondary small" to="/settings?tab=Connections#connection-health">Fix Setup</Link></details>)}
 
  {!!data.discoveryNotes?.length&&<details className="discovery-notes"><summary>About LXC application discovery</summary>{data.discoveryNotes.map((message:string)=><p className="muted" key={message}>{message}</p>)}<Link className="btn secondary small" to="/settings?tab=Connections&section=setup">Manage guest setup</Link></details>}
