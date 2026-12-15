@@ -386,7 +386,7 @@ body,.app-shell,.main-shell{min-inline-size:0;max-inline-size:100%}
  .pve-page .summary-table .pve-spark {display:none}
 }
 
-@container(max-width:40rem){
+@container(max-width:44rem){
  .pve-page .pve-grid .summary-table :is(td,th) {padding-inline:2px!important}
  .pve-page .pve-grid .summary-table th {white-space:normal}
  .pve-page .pve-grid .summary-table .btn {padding-inline:3px}

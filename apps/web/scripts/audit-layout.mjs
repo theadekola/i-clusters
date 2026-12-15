@@ -305,9 +305,49 @@ try{
  for(const width of widths){
   console.log('Checking '+auditLocale+' at '+width+'px.');
   await page.setViewportSize({width,height:1000});
+  if(process.env.LAYOUT_SHARED_SEARCH){
+   await page.goto(base);
+   await page.evaluate(()=>{sessionStorage.setItem('language-login-audit','1');localStorage.removeItem('iclusters_access_token')});
+   await page.reload();
+   const card=page.locator('form.login-card');
+   await card.waitFor({timeout:8000});
+   const box=await card.boundingBox();
+   assert.ok(Math.abs(box.x+box.width/2-width/2)<2 && Math.abs(box.y+box.height/2-500)<2,'Centered login card');
+   assert.equal(await page.locator('.login-page').evaluate(el=>getComputedStyle(el).backgroundSize),'cover');
+   await page.evaluate(()=>sessionStorage.removeItem('language-login-audit'));
+  }
   for(const route of selectedRoutes){
    console.log('  '+width+'px '+route);
    errors=[];await page.goto(base.replace(/\/$/,'')+route);await page.locator('.content h1,.content h2').first().waitFor({timeout:15000}).catch(async()=>{throw Error(`Page did not render: ${route}; ${errors.join('; ')}; ${(await page.locator('body').innerText()).slice(0,300)}`)});await page.waitForTimeout(350);
+   if(process.env.LAYOUT_SHARED_SEARCH){
+    const field=page.locator('.topbar .global-refresh + #workspace-search:has(+ .top-actions) input');
+    assert.ok(await field.isVisible());
+    assert.equal(await page.locator('.content input[aria-label^="Search "],.content input[type="search"]').count(),0);
+    await page.keyboard.press('Control+k');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    await field.fill('node01');
+    await page.locator('.dash-search a[href*="node01"]').first().waitFor({timeout:5000});
+    await field.press('Escape');
+    assert.equal(await field.inputValue(),'');
+    if(route.startsWith('/settings')){
+     const offset=await page.locator('.settings-overview-heading').first().evaluate(el=>el.querySelector('p').getBoundingClientRect().left-el.getBoundingClientRect().left);
+     assert.ok(Math.abs(offset)<2,'Settings description starts at the left edge');
+    }
+    if(route==='/'&&width>=960){
+     const link=page.locator('.dash-health a').first();
+     await link.hover();
+     assert.equal(await link.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+    }
+    if(route==='/proxmox'&&width>=960){
+     const section=page.locator('.pve-grid .pve-wide').first();
+     const fill=()=>section.evaluate(el=>getComputedStyle(el).backgroundColor);
+     const before=await fill();
+     await section.hover({position:{x:20,y:12}});
+     await page.waitForTimeout(250);
+     assert.equal(await fill(),before,'Whole section stays still on hover');
+    }
+    if(route==='/docker?tab=Volumes')assert.equal(await page.getByRole('button',{name:'Create Volume'}).count(),0);
+   }
    if(route==='/settings' || /^\/settings\?tab=(General|System)(?:&|#|$)/.test(route)){
     const grid=page.locator('.general-settings-grid');
     await grid.locator('#backup-restore').waitFor();
@@ -911,8 +951,13 @@ try{
    assert.equal(deliveryPrefs.repeatMinutes,240);assert.equal(deliveryPrefs.digestMinutes,30);
    await page.getByRole('link',{name:'Delivery History',exact:true}).click();
    const toolbar=page.locator('.delivery-history-page .notification-toolbar');await toolbar.waitFor();
-   const tops=await toolbar.locator(':scope > label,:scope > select').evaluateAll(fields=>fields.map(f=>Math.round(f.getBoundingClientRect().top)));
-   assert.equal(await toolbar.locator('input').count(),0);assert.equal(tops.length,4);if(width>900)assert.equal(new Set(tops).size,1);
+   assert.ok(await page.locator('.topbar #workspace-search input[type=search]').isVisible());
+   assert.equal(await toolbar.locator('input').count(),0,'Delivery History uses the shared header search');
+   const filters=await toolbar.locator(':scope > select').evaluateAll(fields=>fields.map(field=>({
+    label:field.getAttribute('aria-label'),top:Math.round(field.getBoundingClientRect().top)
+   })));
+   assert.deepEqual(filters.map(field=>field.label),['Notification severity','Notification channel','Delivery status','Notification period']);
+   if(width>900)assert.equal(new Set(filters.map(field=>field.top)).size,1,'Delivery filters share one row');
    await page.getByLabel('Notification details sample').click();
    await page.getByRole('dialog').getByRole('heading',{name:'Notification Delivery Details'}).waitFor();
    await page.keyboard.press('Escape');await page.getByRole('link',{name:'Back to Integrations'}).click();
