@@ -1,3 +1,5 @@
+import {chartColors as colors} from '../chart-colors';
+import {summaryValue} from '../report-value';
 import {proxmoxDocumentation} from '../documentation';
 import {LayoutSwitch,ProxmoxResourceCard,storagePercent} from '../components/ProxmoxResourceCard';
 import {tabKeys} from '../components/UI';
@@ -32,7 +34,6 @@ const bytes=(v:any)=>v==null?'Unknown':Number(v)>=1024**4?`${(v/1024**4).toFixed
 const pct=(v:any)=>v==null?'Unknown':`${v}%`;
 const duration=(v:any)=>v==null?'Unknown':`${Math.floor(v/86400)}d ${Math.floor(v%86400/3600)}h ${Math.floor(v%3600/60)}m`;
 const sum=(rows:any[],key:string)=>rows.length&&rows.every(r=>typeof r[key]==='number')?rows.reduce((n,r)=>n+r[key],0):null;
-const colors=['#3b82f6','#8b5cf6','#22c55e','#f59e0b','#14b8a6'];
 export default function ProxmoxOverview(){
  const [grid,setGrid]=useState(true);
  const [hours,setHours]=useState('24');
@@ -48,6 +49,7 @@ export default function ProxmoxOverview(){
  const data=live.error?null:live.data,nodes=data?.nodes||[],vms=data?.vms||[],lxc=data?.lxc||[],storage=data?.storage||[],errors=data?.errors||[],services=data?.nodeServices||[];
  const cluster=data?.clusterStatus?.find((r:any)=>r.type==='cluster'),online=nodes.filter((n:any)=>n.status==='online').length;
  const available=proxmoxAvailability(data),totalCores=available.cores,usedMemory=available.usedMemory,totalMemory=available.totalMemory,totalStorage=available.totalStorage,usedStorage=available.usedStorage,cpuUsed=available.cpuUsed;
+ const currentReading=!refreshFailure&&summaryValue('current',live)==='current';
  const counted=!live.error&&(data?.resourceInventoryComplete===true||inventoryComplete(data,live.error));
  const {current:profile,error:profileError}=useClusterProfiles();
  const health=!profileError&&profile?.status==='offline'?'Offline':live.error||refreshFailure||!data||!nodes.length?'Unknown':errors.length?'Limited access':nodes.some((n:any)=>n.status!=='online')||cluster?.quorate===0||cluster?.quorate===false?'Needs attention':'Online';
@@ -69,8 +71,24 @@ export default function ProxmoxOverview(){
  {(live.error||failure)&&<p className="login-error" role="alert">{failure||live.error}</p>}
  {!!errors.length&&<details className="pve-errors"><summary>{errors.length} unavailable API readings{permissionErrors?' — Proxmox permissions need attention':''}</summary>{permissionErrors&&<p>In Proxmox → Datacenter → Permissions, grant PVEAuditor at / with Propagate enabled to both the user and its privilege-separated API token. This provides read access. Management actions require their own additional privileges.</p>}<ul>{errors.map((e:string)=><li key={e}>{e}</li>)}</ul></details>}
  <section id="proxmox-section" role="tabpanel" aria-labelledby={'proxmox-tab-'+tabs.indexOf(view)}>{view==='Overview'?<><div className="pve-stats metric-grid">{[
- ['Total Nodes',counted?nodes.length:'Unknown',`${online} Online`,Server,'Nodes'],['Total VMs',counted?vms.length:'Unknown',`${vms.filter((v:any)=>(v.powerStatus||v.status)==='running').length} Running`,Monitor,'Virtual Machines'],['Total LXC',counted?lxc.length:'Unknown',`${lxc.filter((v:any)=>v.status==='running').length} Running`,Box,'LXC Containers'],['CPU in use',cpuUsed==null?'Unknown':cpuUsed.toFixed(1),totalCores==null?'Core capacity unknown':`of ${totalCores} cores in use`,Cpu,'Nodes'],['Memory used',bytes(usedMemory),`of ${bytes(totalMemory)}`,MemoryStick,'Nodes'],['Storage used',bytes(usedStorage),totalStorage==null?'Capacity unknown':`of ${bytes(totalStorage)} unique capacity`,HardDrive,'Storage']
- ].map(([label,value,sub,Icon,target]:any)=><button className="pve-stat" key={label} onClick={()=>setView(target)}><div><small>{label}</small><strong>{cardValue(value,live)}</strong><span>{sub}</span></div><i><Icon size={25}/></i></button>)}</div>
+ ['Total Nodes',counted?nodes.length:'Unknown',online,Server,'Nodes'],
+ ['Total VMs',counted?vms.length:'Unknown',vms.filter((v:any)=>(v.powerStatus||v.status)==='running').length,Monitor,'Virtual Machines'],
+ ['Total LXC',counted?lxc.length:'Unknown',lxc.filter((v:any)=>v.status==='running').length,Box,'LXC Containers'],
+ ['CPU in use',cpuUsed==null?'Unknown':cpuUsed.toFixed(1),totalCores==null?'Core capacity unknown':`of ${totalCores} cores in use`,Cpu,'Nodes',cpuUsed,totalCores],
+ ['Memory used',bytes(usedMemory),totalMemory==null?'Capacity unknown':`of ${bytes(totalMemory)}`,MemoryStick,'Nodes',usedMemory,totalMemory],
+ ['Storage used',bytes(usedStorage),totalStorage==null?'Capacity unknown':`of ${bytes(totalStorage)} unique capacity`,HardDrive,'Storage',usedStorage,totalStorage]
+ ].map(([label,value,sub,Icon,target,used,total]:any)=>{
+  const count=typeof sub==='number';
+  const detail=count?(counted&&currentReading?(label==='Total Nodes'?`${sub} Online`:`${sub} Running`):null):currentReading?sub:null;
+  const measured=currentReading&&Number.isFinite(used)&&Number.isFinite(total)&&total>0&&used>=0;
+  return <button className="pve-stat" data-reading={count?undefined:Icon===HardDrive?'storage':'compute'} key={label} onClick={()=>setView(target)}>
+   <i><Icon size={25}/></i>
+   <div><small>{label}</small><strong>{cardValue(value,live)}</strong>
+    {detail&&<span className={count?(sub?'metric-live':'metric-inactive'):undefined}>{detail}</span>}
+    {measured&&<progress aria-label={label} value={Math.min(used,total)} max={total}/>}
+   </div>
+  </button>;
+ })}</div>
  {navigation}
  <p className="muted" role="status">{available.coverage}. {available.partial?'Available totals exclude missing or offline readings. Nodes are checked again automatically.':'Current readings from all nodes.'}</p>
  <div className="pve-grid"><Card className="pve-wide"><div className="widget-title"><h3>Cluster Nodes</h3><LayoutSwitch grid={grid} onChange={setGrid}/><button className="pve-text-button" onClick={()=>setView('Nodes')}>View All Nodes →</button></div>
