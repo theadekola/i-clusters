@@ -120,8 +120,36 @@ try{
   const nodeRow=page.getByRole('row',{name:'Inspect node node02',exact:true});await nodeRow.locator('td').first().click();assert.equal(await nodeRow.getAttribute('aria-selected'),'true');assert.equal(await page.getByRole('dialog',{name:'Node details for node02',exact:true}).count(),0);
   assert.equal(await nodeRow.locator('td').first().locator('button').count(),0,'node name has no nested selection box');await nodeRow.getByRole('button',{name:'Details for node02',exact:true}).click();await page.getByRole('dialog',{name:'Node details for node02',exact:true}).waitFor();assert.equal(await page.getByRole('dialog',{name:'Node details for node02',exact:true}).evaluate(el=>el.contains(document.activeElement)),true);await page.screenshot({path:path.join(output,`nodes-${width}.png`)});
   await page.evaluate(()=>window.renderTopology());await page.locator('.cluster-topology-links path').first().waitFor({state:'attached'});
-  const map=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,mapHorizontalScroll:document.querySelector('.cluster-topology-viewport').scrollWidth>document.querySelector('.cluster-topology-viewport').clientWidth+1,names:[...document.querySelectorAll('.cluster-topology-guest .topology-system-label b')].map(el=>el.textContent),paths:[...document.querySelectorAll('.cluster-topology-links>path')].map(el=>({d:el.getAttribute('d'),dash:getComputedStyle(el).strokeDasharray})),dots:[...document.querySelectorAll('.topology-system-icon')].map(el=>{const icon=el.getBoundingClientRect(),dot=el.querySelector('.topology-dot').getBoundingClientRect();return dot.left>=icon.left&&dot.top>=icon.top&&dot.right<=icon.right+1&&dot.bottom<=icon.bottom+1}),borders:[...document.querySelectorAll('.cluster-topology-node,.cluster-topology-guest')].map(el=>getComputedStyle(el).borderTopWidth),zoom:document.querySelector('.cluster-topology-canvas').style.zoom}));
-  assert.equal(map.overflow,false,`topology escapes page at ${width}`);assert.equal(map.zoom,'1','default map stays readable rather than shrinking to fit');assert.equal(map.paths.length,map.names.length+2);assert.ok(map.paths.every(p=>p.d.includes(' C ')),'Hosting links use curves');assert.ok(map.paths.every(p=>!p.d.includes('NaN')&&p.dash.includes('5')&&p.dash.includes('7')));assert.ok(map.dots.every(Boolean),`status dot is outside a system icon at ${width}`);assert.ok(map.borders.every(v=>parseFloat(v)>0),'Resources have visible card borders');assert.ok(map.names.includes('Control VM'));assert.ok(map.names.every(name=>!/^\d+$/.test(name)));
+  const map=await page.evaluate(()=>{
+   const viewport=document.querySelector('.cluster-topology-viewport');
+   const guests=[...document.querySelectorAll('.cluster-topology-guest')];
+   const icons=[...document.querySelectorAll('.topology-system-icon')];
+   return {
+    overflow:document.documentElement.scrollWidth>innerWidth,
+    narrow:viewport.clientWidth<=460,
+    names:guests.map(el=>el.querySelector('.topology-system-label b').textContent),
+    paths:[...document.querySelectorAll('.cluster-topology-links>path')].map(el=>({d:el.getAttribute('d'),dash:getComputedStyle(el).strokeDasharray})),
+    dots:icons.map(el=>{
+     const dots=el.querySelectorAll('.topology-dot');
+     if(dots.length!==1)return false;
+     const icon=el.getBoundingClientRect(),dot=dots[0].getBoundingClientRect();
+     return dot.width>0&&dot.height>0&&dot.left>=icon.left&&dot.top>=icon.top&&dot.right<=icon.right+1&&dot.bottom<=icon.bottom+1;
+    }),
+    embedded:guests.every(el=>el.querySelector('svg circle.topology-dot')),
+    borders:[...document.querySelectorAll('.cluster-topology-node,.cluster-topology-guest')].map(el=>getComputedStyle(el).borderTopWidth),
+    zoom:document.querySelector('.cluster-topology-canvas').style.zoom
+   };
+  });
+  assert.equal(map.overflow,false,`topology escapes page at ${width}`);
+  assert.equal(map.zoom,'1');
+  assert.equal(map.paths.length,map.names.length+2);
+  assert.ok(map.paths.every(p=>p.d&&!/NaN|Infinity/.test(p.d)&&p.dash==='7px, 11px'),'Hosting links must be dashed and finite');
+  assert.ok(map.paths.some(p=>/[qQ]/.test(p.d)),'Rounded branch connectors');
+  assert.equal(map.dots.length,map.names.length+3);
+  assert.ok(map.embedded&&map.dots.every(Boolean),`status dot missing or outside its icon at ${width}`);
+  assert.ok(map.borders.every(v=>parseFloat(v)===0),'Network resources use a borderless layout');
+  assert.ok(map.names.includes('Control VM'));
+  assert.ok(map.names.every(name=>!/^\d+$/.test(name)));
   const firstHostLink=map.paths[0].d;
   for(const direction of ['rx','tx']){
    const pulse=page.locator('.cluster-topology-links .map-pulse.'+direction);
@@ -138,30 +166,42 @@ try{
   await page.getByRole('button',{name:'Expand',exact:true}).waitFor();
   await page.getByLabel('Zoom in topology',{exact:true}).click();assert.equal(await page.locator('.cluster-topology-canvas').evaluate(el=>el.style.zoom),'1.1');
   const perRow=page.getByRole('combobox',{name:'Guests per row',exact:true});
-  assert.equal(await perRow.inputValue(),'4');
+  assert.equal(await perRow.inputValue(),'2');
   assert.equal(await page.getByRole('button',{name:'Layout',exact:true}).count(),0);
   assert.equal(await page.getByRole('combobox',{name:'Layout',exact:true}).count(),0);
-  assert.deepEqual(await perRow.locator('option').evaluateAll(options=>options.map(o=>o.value)),['3','4','5','6','7']);
-  for(const count of [4,5,6,7,3]){
+  assert.deepEqual(await perRow.locator('option').evaluateAll(options=>options.map(o=>o.value)),['1','2','3','4','5','6','7']);
+  for(const count of [1,4,5,6,7,3,2]){
    await perRow.selectOption(String(count));
    const branches=await page.locator('.cluster-topology-guests').evaluateAll(lists=>lists.map(list=>getComputedStyle(list).gridTemplateColumns.split(' ').length));
-   assert.deepEqual(branches,[count,1],'Each host uses only as many columns as it needs');
+   assert.deepEqual(branches,[map.narrow?1:count,1],'Each host uses only as many columns as it needs');
    await page.waitForFunction(()=>{
     const links=[...document.querySelectorAll('.cluster-topology-links>path')];
     const cards=[...document.querySelectorAll('.cluster-topology-node,.cluster-topology-guest')];
     return links.length===cards.length&&links.every((link,index)=>{
      const end=link.getPointAtLength(link.getTotalLength()).matrixTransform(link.getScreenCTM());
-     const box=cards[index].getBoundingClientRect();
-     return Math.hypot(end.x-box.left,end.y-(box.top+box.height/2))<2 || Math.hypot(end.x-(box.left+box.width/2),end.y-box.top)<2;
+     const card=cards[index],box=card.getBoundingClientRect();
+     const near=(x,y)=>Math.hypot(end.x-x,end.y-y)<2;
+     if(card.matches('.cluster-topology-node')){
+      const dot=card.querySelector('.topology-dot').getBoundingClientRect();
+      return near(box.left,box.top+box.height/2)||near(dot.left+dot.width/2,box.top-6*1.1);
+     }
+     const list=card.closest('ul');
+     if(list.dataset.paired==='true'&&getComputedStyle(list).gridTemplateColumns.split(' ').length===2){
+      const bounds=list.getBoundingClientRect();
+      return near(box.left+box.width/2,box.top-5*1.1)||near(bounds.left+bounds.width/2,
+       card.parentElement.classList.contains('last-single')?box.top-5*1.1:box.top+box.height/2);
+     }
+     const icon=card.querySelector('.topology-system-icon').getBoundingClientRect();
+     return near(icon.left-3*1.1,icon.top+icon.height/2);
     });
    });
   }
-  const centerError=await page.evaluate(()=>{
-   const center=el=>{const rect=el.getBoundingClientRect();return rect.top+rect.height/2};
-   const hosts=[...document.querySelectorAll('.cluster-topology-node')];
-   return Math.abs(center(document.querySelector('.cluster-topology-root'))-(center(hosts[0])+center(hosts.at(-1)))/2);
+  const aligned=await page.evaluate(()=>{
+   const root=document.querySelector('.cluster-topology-root').getBoundingClientRect();
+   const nodes=document.querySelector('.cluster-topology-nodes').getBoundingClientRect();
+   return root.bottom<nodes.top&&Math.abs(root.left+root.width/2-nodes.left-nodes.width/2)<2;
   });
-  assert.ok(centerError<2,'Cluster is centered between the host cards');
+  assert.ok(aligned,'Cluster is centred above the hosts');
   const control=page.getByRole('button',{name:'Inspect VM Control VM on node01',exact:true});
   assert.equal(await control.locator('.topology-system-state').count(),0);
   assert.equal(await control.getByText('running',{exact:true}).evaluate(el=>getComputedStyle(el).clipPath),'inset(50%)');
@@ -181,22 +221,23 @@ try{
   const palette=await page.evaluate(()=>{
    const stroke=el=>getComputedStyle(el).stroke;
    const wires=[...document.querySelectorAll('.cluster-topology-links>path')];
-   const nodeColour=name=>getComputedStyle(document.querySelector(`[data-flow="node:${name}"]`)).borderTopColor;
-   return {hosts:[nodeColour('node01'),nodeColour('node02')],wires:wires.slice(0,10).map(stroke),
+   const wire=getComputedStyle(document.querySelector('.tree-junction')).fill;
+   return {wire,wires:wires.slice(0,10).map(stroke),
     backup:wires.filter(el=>el.matches('.backup-link')).map(stroke),storage:stroke(document.querySelector('.storage-link')),
     dots:[...document.querySelectorAll('.map-availability,.map-pulse')].map(stroke)};
   });
-  assert.notEqual(...palette.hosts);
-  assert.deepEqual(palette.wires,[...Array(8).fill(palette.hosts[0]),...Array(2).fill(palette.hosts[1])]);
-  assert.deepEqual(palette.backup,[palette.hosts[0],palette.hosts[0],palette.hosts[1]]);
-  assert.equal(palette.storage,palette.hosts[0]);
-  assert.ok(palette.dots.every(colour=>colour===palette.hosts[0]),'Online dots and both traffic directions keep their node colour');
+  const selected=palette.wires[7];
+  assert.notEqual(selected,palette.wire,'The selected CT link stands out from the hosting lines');
+  assert.deepEqual(palette.wires,[...Array(7).fill(palette.wire),selected,palette.wire,palette.wire]);
+  assert.notEqual(palette.backup[0],palette.backup[2],'Backup links retain distinct host colours');
+  assert.deepEqual(palette.backup.slice(0,2),[palette.storage,selected]);
+  assert.ok(palette.dots.length>0&&palette.dots.every(colour=>colour===palette.wire),'Traffic follows the cyan hosting links');
   await page.screenshot({path:path.join(output,`topology-backup-links-${width}.png`)});
   await page.getByRole('switch',{name:'Backup',exact:true}).uncheck();
   assert.equal(await pools.count(),0);assert.equal(await page.locator('path.backup-link').count(),0);
   assert.equal(await page.locator('path.storage-link').count(),1);
   const hit=page.getByRole('button',{name:'Highlight connection to VM Control VM on node01',exact:true});
-  await control.scrollIntoViewIfNeeded();
+  await control.evaluate(el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}));
   const tip=await hit.evaluate(el=>{
    const {x,y}=el.getPointAtLength(el.getTotalLength()-5).matrixTransform(el.getScreenCTM());
    return {x,y};
