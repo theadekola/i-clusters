@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import {tabKeys} from '../components/UI';
 import {isActionCancelled} from '../action-cancellation';
 import StorageResourceEditor from '../components/StorageResourceEditor';
@@ -18,7 +19,6 @@ import {useApi} from '../hooks';
 import {api,confirmedApi} from '../api';
 import {Card,Badge,Modal} from '../components/UI';
 const bytes=(n:any)=>typeof n==='number'&&Number.isFinite(n)?n>=1024**4?`${(n/1024**4).toFixed(1)} TiB`:n>=1024**3?`${(n/1024**3).toFixed(1)} GiB`:n>=1024**2?`${(n/1024**2).toFixed(1)} MiB`:n>=1024?`${(n/1024).toFixed(1)} KiB`:`${n} B`:'Not reported';
-const colors=['#3387ff','#11c98e','#ffac32','#9254ed','#16b9c8','#e25d91'];
 const tabs=storageTabs;
 const poolKey=(r:any)=>r.pool?`${r.provider}:${r.pool}`:'Host attachments';
 export default function StorageDatasets({onTab}:{onTab:(t:string)=>void}){

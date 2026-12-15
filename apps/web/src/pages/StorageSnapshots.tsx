@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import {tabKeys} from '../components/UI';
 import {isActionCancelled} from '../action-cancellation';
 import RefreshButton from '../components/RefreshButton';
@@ -15,7 +16,6 @@ import {ResponsiveContainer,PieChart,Pie,Cell,Tooltip} from 'recharts';
 import {useApi} from '../hooks';
 import {api,confirmedApi} from '../api';
 import {Card,Badge,Modal} from '../components/UI';
-const colors=['#168aff','#00cc8d','#ffb329','#8854ef','#ed427b','#16bcc9'];
 const bytes=(v:any)=>v==null?'Not reported':v>=1024**4?`${(v/1024**4).toFixed(1)} TiB`:v>=1024**3?`${(v/1024**3).toFixed(1)} GiB`:v>=1024**2?`${(v/1024**2).toFixed(1)} MiB`:v>=1024?`${(v/1024).toFixed(1)} KiB`:`${v} B`;
 const date=(v:any)=>v?new Date(v).toLocaleString():'Not reported';
 export default function StorageSnapshots({onTab}:{onTab:(t:string)=>void}){

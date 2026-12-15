@@ -65,3 +65,4 @@ import './sidebar-palette.css';
 import './material-workspace.css';
 
 import './forest.css';
+import './workspace-theme.css';

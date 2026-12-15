@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import {backupArchivesLocation} from '../backup-selection';
 import {InspectableRow,SelectionBody} from '../components/TableActions';
 import {isActionCancelled} from '../action-cancellation';
@@ -19,7 +20,6 @@ import {distinctStorage,inventoryComplete} from '../proxmox-state';
 import {destinationCategory as category,destinationReading,destinationEndpoint} from '../destination-presentation';
 import {Card,Badge,Tabs,Modal} from '../components/UI';
 
-const colors=['#168dff','#00d598','#ac57f5','#ff9b19','#26cbd4'];
 const bytes=(v:any)=>Number.isFinite(v)&&v>=0?`${(v/(v>=1024**4?1024**4:1024**3)).toFixed(1)} ${v>=1024**4?'TiB':'GiB'}`:'Unknown';
 const tone=(status:string)=>status==='online'?'green':status==='offline'?'red':'gray';
 const label=(status:string)=>({online:'Online',offline:'Offline',disabled:'Disabled',unknown:'Unknown'}[status]||'Unknown');
