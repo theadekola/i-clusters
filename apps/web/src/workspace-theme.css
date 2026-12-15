@@ -212,13 +212,15 @@
     }
     border-radius:var(--material-radius)!important;
   }
+}
+
+/* Only individual tiles react to the pointer. Section wrappers keep their resting surface. */
+:root[data-preset][data-theme] .content :is(.dash-stat,.metric-grid > *, .network-stats > div,
+    .overview-stat,.metric-card,.storage-stat,.pve-stat,.node-grid-card,.pve-resource-card,
+    .vm-card,.dash-health > *,.dash-nodes > a,.resource-tile,.monitor-resource,
+    .shell-host,.cluster-host-card,.integration-tile,.docker-update-card,.docker-stack-card) {
   @media (hover:hover) and (pointer:fine) and (forced-colors:none) {
-    /* Keep surrounding sections still while interacting with a nested tile. */
-    &:hover:not(:disabled,[aria-disabled=true],[inert],[inert] *):not(:has(
-      :is(.card,.dash-stat,.dash-panel,.dash-health > *,.dash-nodes > a,.dash-hub,
-        .metric-grid > *,.monitor-resource,.shell-host,[class$="-card"],[class$="-tile"],
-        .quick-grid > *,.pve-quick > *,.storage-quick > *):hover
-    )) {
+    &:hover:not(:disabled,[aria-disabled=true],[inert],[inert] *) {
       /* Full-card links also inherit the shared control hover colours. */
       --theme-highlight:var(--card-tint);
       background:var(--card-tint)!important;
@@ -234,4 +236,14 @@
       transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;
     }
   }
+}
+
+:root :is(a,button,[role=link],[role=button]):hover,
+:root :is(a,button,[role=link],[role=button]):hover * {text-decoration-line:none!important}
+.content.content .settings-overview-heading > div:has(> h1) {display:contents}
+.content.content .settings-overview-heading h1 {grid-column:2/-1;grid-row:1}
+.content.content .settings-overview-heading > div > p {grid-column:1/-1;grid-row:2;text-align:start}
+@media(min-width:960px){
+ .content.content .settings-overview-heading > div > p {grid-column:1/3}
+ .content.content .settings-overview-heading > .settings-overview-actions {grid-row:2;grid-column:3}
 }
