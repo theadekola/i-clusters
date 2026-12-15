@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 66">
+ <defs>
+  <linearGradient id="wave"><stop stop-color="#b16e47"/><stop offset=".48" stop-color="#ffdfb1"/><stop offset="1" stop-color="#159667"/></linearGradient>
+  <linearGradient id="fade" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <mask id="soft"><rect width="260" height="66" fill="url(#fade)"/></mask>
+ </defs>
+ <g mask="url(#soft)" fill="url(#wave)">
+  <path opacity=".37" d="M0 39Q52 0 125 34T260 7V66H0Z"/>
+  <path opacity=".27" d="M0 52C95 21 110 63 177 24S240 3 260 3V66H0Z"/>
+  <path stroke="url(#wave)" fill="none" d="M0 39Q52 0 125 34T260 7"/>
+ </g>
+</svg>
