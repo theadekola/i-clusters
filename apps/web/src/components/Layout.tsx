@@ -95,11 +95,13 @@ export default function Layout() {
           </NavLink>)}
         </div>)}
       </nav>
+      {location.pathname==='/'&&<div id="overview-cluster"/>}
       <SidebarAccount key={String(mobile&&menuOpen)} labels={showLabels} user={session?.user} signOut={signOut} openAccount={()=>{if(mobile)closeMenu();navigate('/account')}}/>
     </aside>
     <div className="main-shell" inert={mobile&&menuOpen}>
       <header className="topbar">
         <button ref={toggleRef} className="icon-btn nav-toggle" aria-label={navigationOpen?'Close navigation':'Open navigation'} aria-controls="primary-navigation" aria-expanded={navigationOpen} onClick={()=>mobile?setMenuOpen(v=>!v):toggleDesktop()}><NavIcon size={19} aria-hidden="true"/></button>
+        {location.pathname==='/'&&<div id="overview-search"/>}
         <ClusterSwitcher owner={session?.user?.role==='owner'}/>
         <RefreshButton local indicator className="icon-btn global-refresh" aria-label="Refresh" title="Refresh" onClick={()=>pageRefresh.refresh(()=>refreshResources(['']))}/>
         <div className="top-actions">{session?.user?.role==='owner' && <UpdateButton/>}<HeaderNotifications/><LanguageSelector compact/><SidebarAccount theme/></div>
