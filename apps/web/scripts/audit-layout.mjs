@@ -393,6 +393,25 @@ try{
     }
    }
    if(process.env.LAYOUT_HOST_CARDS){
+    if(route==='/proxmox' && width>1000){
+     const tile=page.locator('.pve-stats .pve-stat').first();
+     const appearance=()=>tile.evaluate(el=>{
+      const style=getComputedStyle(el);
+      return {fill:style.backgroundColor,shadow:style.boxShadow,width:el.offsetWidth,height:el.offsetHeight};
+     });
+     await page.mouse.move(0,0);
+     await tile.waitFor();
+     await page.waitForTimeout(220);
+     const rest=await appearance();
+     await tile.hover();
+     await page.waitForTimeout(220);
+     const hover=await appearance();
+     assert.notEqual(hover.fill,rest.fill,'Summary card gets a hover tint');
+     assert.notEqual(hover.shadow,rest.shadow,'Summary card gains elevation');
+     assert.equal(hover.width,rest.width);
+     assert.equal(hover.height,rest.height);
+     await page.mouse.move(0,0);
+    }
     const checkCards=async()=>{
      const issues=await page.evaluate(()=>{
       const issues=[];
