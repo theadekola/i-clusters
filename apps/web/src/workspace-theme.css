@@ -22,8 +22,8 @@
 }
 /* Keep dark surfaces distinct from the canvas without a black gradient. */
 :root[data-preset][data-theme="dark"] {
-  --workspace-canvas:color-mix(in srgb,var(--app-theme-surface) 80%,#182331);
-  --theme-surface:color-mix(in srgb,var(--app-theme-surface) 93%,white);
+  --workspace-canvas:color-mix(in srgb,var(--app-theme-surface,#09243a) 80%,#182331);
+  --theme-surface:color-mix(in srgb,var(--app-theme-surface,#09243a) 93%,white);
   --theme-text:#e3ebf2;
   --theme-muted:#b6c5d2;
   --theme-input:var(--workspace-canvas);
