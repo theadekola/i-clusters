@@ -175,7 +175,9 @@ try{
  const context=await browser.newContext({ignoreHTTPSErrors:!!process.env.LAYOUT_HTTPS_CERT});
  const page=await context.newPage();
  await page.addInitScript(locale=>{if(!localStorage.getItem('iclusters_language'))localStorage.setItem('iclusters_language',locale);if(!sessionStorage.getItem('language-login-audit'))localStorage.setItem('iclusters_access_token','layout-fixture');localStorage.setItem('iclusters_last_activity',String(Date.now()));},auditLocale);
- await page.addInitScript(theme=>{if(theme)localStorage.setItem('iclusters_appearance',JSON.stringify({theme,preset:'midnight-cyan'}))},process.env.LAYOUT_THEME||'');
+ await page.addInitScript(({theme,preset})=>{
+  if(theme)localStorage.setItem('iclusters_appearance',JSON.stringify({theme,preset}));
+ },{theme:process.env.LAYOUT_THEME||'',preset:process.env.LAYOUT_PRESET||'midnight-cyan'});
  await page.context().route('**/api/**',async route=>{
   readCount++;if(checkRefresh)await new Promise(resolve=>setTimeout(resolve,150));
   const path=new URL(route.request().url()).pathname.replace('/api','');
@@ -477,8 +479,14 @@ try{
      const clear=color=>color==='transparent'||color==='rgba(0, 0, 0, 0)'||/rgba\([^)]*,\s*0\)$/.test(color);
      const findings=new Set();
      for(const icon of document.querySelectorAll('svg,.page-image-icon img,.brand-mark img')){
-      // Overview metrics intentionally use mint and sand icon tiles.
-      if(icon.closest('.recharts-wrapper,.dash-stat > i'))continue;
+      // Summary glyphs share the intentional Overview icon tint on every page.
+      if(icon.closest('.recharts-wrapper'))continue;
+      const tile=icon.closest('.dash-stat > i,.metric-grid [class$="-stat-icon"],.metric-grid .stat-icon,.pve-stat > i,.metric-grid > * > svg,.metric-grid > * > span:has(>svg),.metric-grid > .card > button > span:has(>svg)');
+      if(tile){
+       const bounds=tile.getBoundingClientRect();
+       if(bounds.width&&bounds.height&&clear(getComputedStyle(tile).backgroundColor))findings.add('missing summary tint on '+tile.tagName);
+       continue;
+      }
       let element=icon;
       for(let depth=0;element&&depth<4;depth++,element=element.parentElement){
        if(element.matches('td,th,tr,.theme-switch-track')||element instanceof SVGElement&&element.tagName.toLowerCase()!=='svg')break;
