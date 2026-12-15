@@ -6,8 +6,8 @@
   <a href="https://www.i-clusters.com">Website</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/releases/v1.0.1.md">Version</a> ·
-  <a href="https://www.i-clusters.com/support.html">Support</a> ·
-  <a href="https://www.i-clusters.com/donate.html">Donate</a>
+  <a href="https://www.i-clusters.com/support.html">Contact Us</a> ·
+  <a href="https://www.i-clusters.com/donate.html">Support</a>
 </p>
 <p align="center">
   <a href="docs/releases/v1.0.1.md"><img src="https://img.shields.io/badge/version-1.0.1-blue?style=flat" alt="Source version 1.0.1"></a>
