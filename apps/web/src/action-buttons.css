@@ -83,12 +83,6 @@
   grid-template-columns: auto minmax(0, 1fr);
   row-gap: 12px;
 }
-.content.content .settings-overview-heading > p { grid-column: 1 / -1; text-align:left; }
-.content.content .settings-overview-heading > .settings-overview-actions:empty { display:none; }
-@media (min-width:960px) {
-  .content.content .settings-overview-heading > h1 { grid-column:2 / -1; }
-  .content.content .settings-overview-heading > p { grid-column:1 / 3; }
-}
 
 .content.content :is(.page-header, .vm-title, section > .network-panel-head) > .header-actions,
 .content.content .pve-heading > .pve-heading-actions,

@@ -70,3 +70,4 @@
 }
 
 .pve-resource-name{font:inherit;color:inherit;text-align:start;overflow-wrap:anywhere;background:transparent;border:0;padding:0;cursor:pointer}
+.pve-resource-name:hover{text-decoration:none}

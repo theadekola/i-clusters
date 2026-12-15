@@ -33,6 +33,7 @@
 .login-page .login-card>.btn.primary:disabled{opacity:.6;cursor:wait}
 .login-support{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;padding-top:16px;border-top:1px solid var(--theme-border)}
 .login-support a,.brand-links a{color:var(--theme-icon);text-decoration:none}
+.login-support a:hover,.brand-links a:hover{text-decoration:none}
 .login-support span{color:var(--theme-muted);line-height:1.5}
 .brand-links {
   display:flex;
@@ -88,6 +89,7 @@
 .login-dark .login-error{background:#392032;color:#ffd5d9;border:1px solid #9b5060;border-radius:10px;padding:12px}
 .login-options{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .login-options button{background:none;border:none;padding:6px 0;cursor:pointer;font-size:13px;font-weight:600}
+.login-options button:hover{text-decoration:none}
 .login-dark .login-options .login-remember span{font-size:13px}
 .login-dark .modal{width:min(430px,100%)}
 .recovery-form,.recovery-form label{display:grid;gap:10px;min-width:0}

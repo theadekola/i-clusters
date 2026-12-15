@@ -100,8 +100,8 @@ try{
     const before=await fill();
     await tile.hover({position:{x:16,y:8}});
     await page.waitForTimeout(220);
-    if(tile===summary)assert.notEqual(await fill(),before,`${name} hover missing in ${theme}`);
-    else assert.equal(await fill(),before,`Section changed on hover in ${theme}`);
+    if(tile===summary)assert.notEqual(await fill(),before,`summary hover missing in ${theme}`);
+    else assert.equal(await fill(),before,`section should stay still in ${theme}`);
     await page.mouse.move(0,0);
     await page.waitForTimeout(220);
     assert.equal(await fill(),before,`${name} hover did not clear in ${theme}`);

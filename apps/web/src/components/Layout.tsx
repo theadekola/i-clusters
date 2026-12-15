@@ -1,5 +1,4 @@
-import ResourceSearch from './ResourceSearch';
-import {PageQuery} from './PageFilter';
+import WorkspaceSearch,{WorkspaceQuery} from './WorkspaceSearch';
 import MobileBridge,{hasMobileBridge} from './MobileBridge';
 import SidebarAccount from './SidebarAccount';
 import {PageRefreshContext,usePageRefreshController} from './PageRefresh';
@@ -59,6 +58,8 @@ export default function Layout() {
   },[]);
   const navigate=useNavigate();
   const location = useLocation();
+  const [search,setSearch]=useState('');
+  useEffect(()=>setSearch(''),[location.pathname,location.search]);
   const pageRefresh=usePageRefreshController();
   const {data:session}=useApi<any>('/auth/me',null);
   const {data:configuration}=useApi<any>('/settings',null);
@@ -84,11 +85,6 @@ export default function Layout() {
   const NavIcon=navigationOpen?PanelLeftClose:PanelLeftOpen;
   const showLabels=mobile||!collapsed;
   const signOut=async()=>{try{await api('/account/logout',{method:'POST',body:'{}'});clearTokens();window.location.assign('/')}catch(e:any){window.alert(e.message||'Sign-out could not be confirmed. Retry when connected.')}};
-  const scope=location.pathname+'?'+new URLSearchParams(location.search).get('tab');
-  const [filter,setFilter]=useState({scope,text:''});
-  const text=filter.scope===scope?filter.text:'';
-  const setValue=(text:string)=>setFilter({scope,text});
-  useEffect(()=>setFilter({scope,text:''}),[scope]);
   return <div className="app-shell">
     {hasMobileBridge()&&<MobileBridge/>}
     {mobile&&menuOpen&&<button className="nav-backdrop" aria-label="Close navigation" onClick={closeMenu}/>}
@@ -108,13 +104,12 @@ export default function Layout() {
     <div className="main-shell" inert={mobile&&menuOpen}>
       <header className="topbar">
         <button ref={toggleRef} className="icon-btn nav-toggle" aria-label={navigationOpen?'Close navigation':'Open navigation'} aria-controls="primary-navigation" aria-expanded={navigationOpen} onClick={()=>mobile?setMenuOpen(v=>!v):toggleDesktop()}><NavIcon size={19} aria-hidden="true"/></button>
-
         <ClusterSwitcher owner={session?.user?.role==='owner'}/>
         <RefreshButton local indicator className="icon-btn global-refresh" aria-label="Refresh" title="Refresh" onClick={()=>pageRefresh.refresh(()=>refreshResources(['']))}/>
-        <ResourceSearch value={text} setValue={setValue}/>
+        <WorkspaceSearch value={search} onChange={setSearch}/>
         <div className="top-actions">{session?.user?.role==='owner' && <UpdateButton/>}<HeaderNotifications/><LanguageSelector compact/><SidebarAccount theme/></div>
       </header>
-      <PageQuery.Provider value={{text,setValue}}><PageRefreshContext.Provider value={pageRefresh}><main className="content"><PageBreadcrumbs/>{['operator','admin','owner'].includes(session?.user?.role)&&<GuestRestartActivity key={session.user.sub||session.user.id}/>}<ProductVisit path={location.pathname} search={location.search}/><PersistentShell authorized={['operator','admin','owner'].includes(session?.user?.role)} consoleOnly={session?.user?.role==='operator'}/><div key={location.pathname}><Outlet/></div></main></PageRefreshContext.Provider></PageQuery.Provider>
+      <PageRefreshContext.Provider value={pageRefresh}><WorkspaceQuery value={search}><main className="content"><PageBreadcrumbs/>{['operator','admin','owner'].includes(session?.user?.role)&&<GuestRestartActivity key={session.user.sub||session.user.id}/>}<ProductVisit path={location.pathname} search={location.search}/><PersistentShell authorized={['operator','admin','owner'].includes(session?.user?.role)} consoleOnly={session?.user?.role==='operator'}/><div key={location.pathname}><Outlet/></div></main></WorkspaceQuery></PageRefreshContext.Provider>
     </div>
   </div>
 }

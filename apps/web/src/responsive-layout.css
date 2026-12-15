@@ -141,6 +141,7 @@ body,.app-shell,.main-shell{min-inline-size:0;max-inline-size:100%}
 .page-breadcrumbs ol{display:flex;flex-wrap:wrap;gap:6px 0;list-style:none;padding:0;margin:0}
 .page-breadcrumbs li{display:inline-flex;align-items:baseline;min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
 .page-breadcrumbs a{color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.page-breadcrumbs a:hover{text-decoration:none}
 .page-path-separator{padding-inline:9px;flex-shrink:0}
 .page-breadcrumbs [aria-current=page]{color:var(--theme-muted,#a6b5cc)}
 
@@ -349,12 +350,12 @@ body,.app-shell,.main-shell{min-inline-size:0;max-inline-size:100%}
 .modal.modal .docker-update-review > p {margin-block:8px}
 .modal.modal .docker-update-review details > p {margin-block:6px}
 
-/* Text-only actions retain their keyboard focus ring. */
+/* Text-only actions keep their focus ring and use an underline on hover. */
 .content.content .btn.text-action {
   background:transparent!important;border-color:transparent!important;box-shadow:none;
   color:var(--theme-link,var(--theme-text));
 }
-:root :is(a,button,[role="link"],[role="button"],[role="tab"]):hover {text-decoration:none!important}
+.content.content .btn.text-action:hover:not(:disabled) {text-decoration:none!important}
 
 .restart-notices {
  position:fixed;z-index:10010;inset-inline-end:max(16px,env(safe-area-inset-right));
