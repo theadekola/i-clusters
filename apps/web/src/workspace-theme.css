@@ -11,10 +11,28 @@
 :root[data-preset][data-theme="light"] {
   --dash-accent:var(--app-light-accent);
   --theme-surface:#fff;
-  --theme-text:#080d10;
+  --theme-text:#192633;
+  --material-radius:clamp(8px,var(--app-radius,12px),12px);
+  --material-elevation:0 1px 3px rgb(24 43 64 / 7%),0 4px 12px rgb(24 43 64 / 5%);
+  --material-hover:0 3px 6px rgb(24 43 64 / 9%),0 7px 16px rgb(24 43 64 / 8%);
+  --card-tint:color-mix(in srgb,var(--app-accent) 15%,var(--theme-surface));
+  --card-edge:var(--app-accent);
   --theme-border:color-mix(in srgb,var(--app-accent) 4%,#e7eaeb);
   --theme-raised:color-mix(in srgb,var(--app-accent) 2%,#f8f9f9);
 }
+/* Keep dark surfaces distinct from the canvas without a black gradient. */
+:root[data-preset][data-theme="dark"] {
+  --workspace-canvas:color-mix(in srgb,var(--app-theme-surface,#09243a) 80%,#182331);
+  --theme-surface:color-mix(in srgb,var(--app-theme-surface,#09243a) 93%,white);
+  --theme-text:#e3ebf2;
+  --theme-muted:#b6c5d2;
+  --theme-input:var(--workspace-canvas);
+  --material-elevation:0 2px 6px rgb(4 12 22 / 14%);
+  --material-hover:0 4px 14px rgb(4 12 22 / 24%);
+  --card-tint:color-mix(in srgb,var(--dash-accent) 16%,var(--theme-surface));
+  --card-edge:var(--dash-accent);
+}
+:root[data-preset][data-theme="dark"][data-background] body {background:var(--workspace-canvas)}
 :root[data-preset][data-theme="light"][data-background] body {background:var(--theme-raised)}
 :root[data-preset="midnight-cyan"][data-theme="light"] {
   --theme-raised:#fafbfb;
@@ -40,7 +58,7 @@
 .content :is(h1,.page-header h2,.pve-heading h1,.settings-overview-heading h1) {
   letter-spacing:-.035em;font-weight:700;line-height:1.25;
 }
-.content :is(h1,h2,h3) > svg,.content :is(.provider-title,.docker-host-name),
+.content :is(h1,h2,h3) > svg,
 .content :is(.widget-title,.widget-heading,.monitor-panel-head,.section-title) > :is(svg,a,.pve-text-button,.monitor-text-button) {
   color:var(--dash-accent);
 }
@@ -51,10 +69,28 @@
 .content :is(.card,.settings-overview-card,.modal) :is(.widget-title,.widget-heading,.section-title,.settings-card-heading) {
   gap:8px;align-items:center;
 }
-.content :is(.tabs,.pve-tabbar,[role=tablist]) :is(button.active,[aria-selected=true]) {
-  color:var(--dash-green)!important;border-bottom-color:var(--dash-accent)!important;
-  background:var(--metric-tint)!important;
+/* The same navigation treatment for links, ARIA tabs and detail views. */
+:root[data-preset][data-theme] :is(.content,.modal) {
+  --tab-tint:var(--mint,color-mix(in srgb,var(--dash-green) 12%,var(--theme-surface)));
 }
+:root[data-preset][data-theme] .content :is(.provider-title,.docker-host-name,.dash h1 em) {
+  color:var(--theme-text);
+}
+:root[data-preset][data-theme] :is(.content,.modal)
+:is(.tabs,[role=tablist],.nodes-detail-tabs,.vm-detail-tabs,.vm-create-tabs,.rule-category-tabs,.sftp-section-tabs)
+> :is(a,button,[role=tab]) {
+  color:var(--theme-muted);
+  border-radius:min(10px,var(--app-radius,12px));
+  border-bottom:2px solid transparent;
+}
+:root[data-preset][data-theme] :is(.content,.modal)
+:is(.tabs,[role=tablist],.nodes-detail-tabs,.vm-detail-tabs,.vm-create-tabs,.rule-category-tabs,.sftp-section-tabs)
+> :is(a,button,[role=tab]):is(.active,[aria-selected=true],[aria-current=page],[aria-pressed=true]) {
+  color:var(--dash-green)!important;
+  border-bottom-color:var(--dash-accent)!important;
+  background:var(--tab-tint)!important;
+}
+
 .content :is(.mini-meter > span,.vm-meter > i > b,.performance-pool-bar > span){background:var(--dash-green)}
 .content :is(.vm-meter > i,.pve-resource-track){background:var(--material-track)}
 .content .pve-stat[data-reading=compute]{--reading-ink:var(--dash-green)}
@@ -157,4 +193,45 @@
 @media(max-width:359px){
   .content .metric-grid.metric-grid.pve-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
   .content .metric-grid.pve-stats .pve-stat:nth-child(3){grid-column:1/-1}
+}
+
+/* Match the overview panels and the smaller tiles inside them. */
+:root[data-preset][data-theme] :is(.content,.modal)
+:is(.card,.dash-panel,.dash-stat,.settings-overview-card,.shell-host,.cluster-host-card,
+    .backup-grid-card,.storage-card,.pve-resource-card,.vm-card,.node-grid-card,.resource-tile,
+    .overview-stat,.pve-stat,.metric-card,.storage-stat,.metric-grid > *,.integration-tile,
+    .storage-action-tile,.connection-add-tile,.docker-stack-card,.docker-update-card,.perm-card,.users-card,
+    .vm-list-card,.users-account-card,.restore-list-card,.storage-configuration-card,.storage-distribution-card,
+    .activity-card,.task-history-card,.task-log-card,.report-actions-card,.settings-card,
+    .dash-health > *,.dash-nodes > a,.dash-hub,.quick-grid > :is(a,button),
+    .pve-quick > :is(a,button),.storage-quick > :is(a,button),.monitor-resource) {
+  @media (forced-colors:none) {
+    &:not(.btn,.storage-action-tile,.quick-grid > *,.pve-quick > *,.storage-quick > *) {
+      background-color:var(--theme-surface)!important;
+      box-shadow:var(--material-elevation)!important;
+    }
+    border-radius:var(--material-radius)!important;
+  }
+  @media (hover:hover) and (pointer:fine) and (forced-colors:none) {
+    /* Keep surrounding sections still while interacting with a nested tile. */
+    &:hover:not(:disabled,[aria-disabled=true],[inert],[inert] *):not(:has(
+      :is(.card,.dash-stat,.dash-panel,.dash-health > *,.dash-nodes > a,.dash-hub,
+        .metric-grid > *,.monitor-resource,.shell-host,[class$="-card"],[class$="-tile"],
+        .quick-grid > *,.pve-quick > *,.storage-quick > *):hover
+    )) {
+      /* Full-card links also inherit the shared control hover colours. */
+      --theme-highlight:var(--card-tint);
+      background:var(--card-tint)!important;
+      box-shadow:var(--material-hover)!important;
+      &:not(:focus-visible) {
+        outline:1px solid var(--card-edge);
+        outline-offset:-1px;
+      }
+    }
+  }
+  @media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+    &:where([data-animations=on][data-transitions=on] *) {
+      transition:background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;
+    }
+  }
 }
