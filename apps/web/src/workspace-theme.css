@@ -1,0 +1,160 @@
+/* Overview and the rest of the workspace use the same pair of chart,
+   heading and metric colours. System mode inherits the resolved theme. */
+:root[data-preset][data-theme] {
+  --dash-green:var(--theme-icon);
+  --dash-accent:var(--app-dark-accent);
+  --material-elevation:0 1px 2px #00000007;
+  --material-hover:0 2px 6px #00000012;
+  --material-divider:var(--theme-border);
+  --card-shadow:var(--material-elevation);
+}
+:root[data-preset][data-theme="light"] {
+  --dash-accent:var(--app-light-accent);
+  --theme-surface:#fff;
+  --theme-text:#080d10;
+  --theme-border:color-mix(in srgb,var(--app-accent) 4%,#e7eaeb);
+  --theme-raised:color-mix(in srgb,var(--app-accent) 2%,#f8f9f9);
+}
+:root[data-preset][data-theme="light"][data-background] body {background:var(--theme-raised)}
+:root[data-preset="midnight-cyan"][data-theme="light"] {
+  --theme-raised:#fafbfb;
+  --theme-border:#e1e7e9;
+  --dash-accent:var(--app-accent);
+  --dash-green:#076979;
+}
+:root[data-preset="midnight-cyan"][data-theme="dark"] {--dash-green:#4ad6e5;--dash-accent:#84baff}
+:root[data-preset="warm"][data-theme] {--dash-green:var(--emerald);--dash-accent:var(--copper)}
+:root[data-preset="warm"][data-theme="light"] {--theme-raised:#FAF9F7;--theme-border:#E5E7E5}
+:root[data-preset="aurora"][data-theme] {--dash-green:light-dark(#07675a,#5ce2c9);--dash-accent:light-dark(#65469d,#c9b0ff)}
+:root[data-preset="forest"][data-theme] {--dash-green:light-dark(#106039,#73db99);--dash-accent:light-dark(#25635a,#80dfd4)}
+:root[data-preset="sunset"][data-theme] {--dash-green:light-dark(#963d52,#ffa6bb);--dash-accent:light-dark(#ab3f0b,#ffb174)}
+:root[data-preset="violet"][data-theme] {--dash-green:light-dark(#534bb3,#a9b6ff);--dash-accent:light-dark(#6d32c5,#cbabff)}
+:root[data-preset="slate"][data-theme] {--dash-green:light-dark(#30596b,#8ecde3);--dash-accent:light-dark(#485571,#c2cdec)}
+.content {
+  --metric-tint:var(--mint,color-mix(in srgb,var(--dash-green) 12%,var(--theme-surface)));
+  --metric-accent-tint:var(--sand,color-mix(in srgb,var(--dash-accent) 12%,var(--theme-surface)));
+}
+.content :is(h1,h2,h3,h4,.widget-heading,.widget-title),.modal .modal-head h3 {
+  color:var(--theme-text);letter-spacing:-.02em;font-weight:650;
+}
+.content :is(h1,.page-header h2,.pve-heading h1,.settings-overview-heading h1) {
+  letter-spacing:-.035em;font-weight:700;line-height:1.25;
+}
+.content :is(h1,h2,h3) > svg,.content :is(.provider-title,.docker-host-name),
+.content :is(.widget-title,.widget-heading,.monitor-panel-head,.section-title) > :is(svg,a,.pve-text-button,.monitor-text-button) {
+  color:var(--dash-accent);
+}
+.content :is(.page-header,.pve-heading,.volume-header,.vm-heading,.vm-title,.nodes-title,
+  .network-panel-head,.docker-page-header,.settings-overview-heading,.overview-toolbar) > div > p {
+  color:var(--theme-muted);line-height:1.5;font-weight:400;margin-block:4px 0;
+}
+.content :is(.card,.settings-overview-card,.modal) :is(.widget-title,.widget-heading,.section-title,.settings-card-heading) {
+  gap:8px;align-items:center;
+}
+.content :is(.tabs,.pve-tabbar,[role=tablist]) :is(button.active,[aria-selected=true]) {
+  color:var(--dash-green)!important;border-bottom-color:var(--dash-accent)!important;
+  background:var(--metric-tint)!important;
+}
+.content :is(.mini-meter > span,.vm-meter > i > b,.performance-pool-bar > span){background:var(--dash-green)}
+.content :is(.vm-meter > i,.pve-resource-track){background:var(--material-track)}
+.content .pve-stat[data-reading=compute]{--reading-ink:var(--dash-green)}
+.content .network-traffic {--material-green:var(--dash-green);--material-blue:var(--dash-accent)}
+.content :is(.page-header,.pve-heading,.settings-overview-heading) > :is(.header-actions,.pve-heading-actions,.settings-overview-actions){
+  scroll-snap-type:x proximity;scrollbar-width:thin;
+}
+.content :is(.page-header,.pve-heading,.settings-overview-heading) .btn{scroll-snap-align:start}
+.content .metric-grid.metric-grid {
+  --metric-height:0px;
+  --metric-icon:34px;
+  grid-auto-rows:auto;
+  gap:clamp(8px,1vw,14px);
+}
+.content .metric-grid.metric-grid > * {
+  --tile-ink:var(--dash-green);
+  --tile-bg:var(--metric-tint);
+}
+.content .metric-grid.metric-grid > *,
+.content .metric-grid.metric-grid > .card > button:only-child {
+  justify-content:flex-start;align-content:flex-start;align-items:flex-start;flex-wrap:wrap;
+  gap:8px;line-height:1.35;
+}
+.content .metric-grid.metric-grid > :is(:nth-child(n+4),.blue,.purple),
+.content .metric-grid.metric-grid > :has(.lucide-database,.lucide-hard-drive,.lucide-archive,.lucide-shield-check) {
+  --tile-ink:var(--dash-accent);--tile-bg:var(--metric-accent-tint);
+}
+.content .metric-grid.metric-grid > :is(.green,.red,.yellow) {
+  --tile-ink:var(--metric-tone);
+  --tile-bg:color-mix(in srgb,var(--metric-tone) 11%,var(--theme-surface));
+}
+.content .metric-grid.metric-grid > * > :is(div,span):not(:has(>svg)),
+.content .metric-grid.metric-grid > .card > button:only-child > span:not(:has(>svg)) {
+  flex:1 1 7.5rem;max-width:100%;text-align:start;
+}
+.content .metric-grid.metric-grid :is(small,.small):first-child {
+  font-weight:500;color:var(--theme-text)!important;
+}
+.content .metric-grid.metric-grid :is(strong,.stat-value) {
+  color:var(--theme-text);margin-block:3px;line-height:1.3;
+}
+.content .metric-grid.metric-grid :is(strong,.stat-value) + :is(small,span,.small):not(.red,.yellow,.error,.badge) {
+  color:var(--dash-green)!important;font-size:var(--type-caption);font-weight:500;
+}
+.content .metric-grid.metric-grid .pve-stat strong + .metric-inactive {color:var(--theme-muted)!important}
+:is(.metric-live,.metric-inactive)::before {
+  content:'';display:inline-block;vertical-align:middle;width:8px;height:8px;margin-inline-end:5px;
+  border-radius:50%;background:var(--healthy,#16a34a);
+}
+.metric-inactive::before {background:var(--inactive,#6b7280)}
+.content .pve-stat progress {
+  display:block;width:100%;height:7px;margin-top:6px;border:none;border-radius:12px;overflow:hidden;
+  background:var(--theme-border);accent-color:var(--reading-ink,var(--tile-ink));
+}
+.pve-stat progress::-webkit-progress-bar {background:var(--theme-border)}
+.pve-stat progress::-webkit-progress-value {background:var(--reading-ink,var(--tile-ink));border-radius:12px}
+.pve-stat progress::-moz-progress-bar {background:var(--reading-ink,var(--tile-ink));border-radius:12px}
+
+/* Only summary glyphs have tinted tiles. Navigation, action controls and
+   service logos keep their original artwork and transparent backgrounds. */
+@layer icon-controls {
+  :root[data-preset][data-theme][data-appearance] .content .metric-grid.metric-grid
+  :is([class$="-stat-icon"],.stat-icon,.pve-stat>i,.metric-grid>*>svg,
+      .metric-grid>*>span:has(>svg),.metric-grid>.card>button>span:has(>svg)):not(.report-loading) {
+    order:-1!important;position:static;flex:none;display:grid;place-items:center;
+    width:var(--metric-icon);height:var(--metric-icon);box-sizing:border-box;
+    color:var(--tile-ink)!important;background:var(--tile-bg)!important;
+    border:0!important;border-radius:min(11px,var(--app-radius))!important;
+  }
+  :root[data-preset][data-theme][data-appearance] .content .metric-grid > * > svg {
+    padding:6px!important;
+  }
+  :root[data-preset][data-theme][data-appearance] .content .metric-grid
+  :is([class$="-stat-icon"],.stat-icon,.pve-stat>i,span:not(.report-loading)) > svg {
+    color:var(--tile-ink)!important;
+  }
+}
+@media(max-width:800px){
+  .content .metric-grid.metric-grid {--metric-padding:9px;--metric-icon:30px;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .content .metric-grid.metric-grid > :last-child:nth-child(odd){grid-column:1/-1}
+  .content .metric-grid.metric-grid > *, .content .metric-grid.metric-grid > .card > button:only-child {
+    gap:6px;
+  }
+  .content .metric-grid.metric-grid > * > :is(div,span):not(:has(>svg)),
+  .content .metric-grid.metric-grid > .card > button:only-child > span:not(:has(>svg)) {
+    flex-basis:100%;
+  }
+  .content .metric-grid.metric-grid :is(strong,.stat-value){font-size:1rem!important}
+  .content .metric-grid.metric-grid.pve-stats {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .content .pve-heading-actions:has(>.pve-context-actions:empty) > .btn:not([data-icon-control]) {
+    flex:1 0 calc(50% - 5px);min-width:max-content;justify-content:center;
+  }
+  .content .metric-grid.pve-stats .pve-stat[data-reading] {grid-column:1/-1;align-items:center}
+  .content .metric-grid.pve-stats .pve-stat[data-reading]>div {
+    flex:1 1 8rem;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center;
+  }
+  .content .pve-stats .pve-stat :is(progress,strong+span) {grid-column:1/-1}
+  .content .pve-stats .pve-stat progress {margin-top:3px}
+}
+@media(max-width:359px){
+  .content .metric-grid.metric-grid.pve-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .content .metric-grid.pve-stats .pve-stat:nth-child(3){grid-column:1/-1}
+}

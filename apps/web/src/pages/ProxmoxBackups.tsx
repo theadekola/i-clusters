@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import {useProxmoxTaskNotice} from '../proxmox-task-notice';
 import {InspectableRow,SelectionBody} from '../components/TableActions';
 import {isActionCancelled} from '../action-cancellation';
@@ -18,7 +19,6 @@ import {confirmedApi} from '../api';
 import {jobNodes,jobIncludesNode,nextTime,formatNextRun,backupTargets,guestTargets,restoreLocation,archiveScopeComplete,distinctBackupPoints} from '../backup-selection';
 import {Card,Badge,Modal} from '../components/UI';
 const bytes=(v:any)=>!Number.isFinite(v)||v<0?'Unknown':`${(v/(v>=1024**4?1024**4:1024**3)).toFixed(1)} ${v>=1024**4?'TiB':'GiB'}`;
-const colors=['#3985ff','#1dd59c','#a855f7','#ffac33','#ef4444'];
 export default function ProxmoxBackups({navigation,role,hours,onTasks,onStorage,archiveView=false,reportingPeriod,onRecovery}:{archiveView?:boolean;reportingPeriod?:import('react').ReactNode;onRecovery?:()=>void;navigation?:import('react').ReactNode;role?:string;hours:string;onTasks:()=>void;onStorage:()=>void}){
  const reports=useResourceRefresh(['/backups','/backups/jobs','/proxmox/tasks','/proxmox/storage','/proxmox']);
  const live=useApi<any>('/backups',null),jobReport=useApi<any>('/backups/jobs',null),tasks=useApi<any>(`/proxmox/tasks?hours=${hours}`,null),stores=useApi<any>('/proxmox/storage',null),guests=useApi<any>('/proxmox',null),navigate=useNavigate();

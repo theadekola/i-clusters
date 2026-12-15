@@ -420,22 +420,6 @@
   box-shadow: var(--card-shadow);
 }
 
-/* Icons share the heading area so descriptions can use the full card width. */
-.content .metric-grid.metric-grid :is([class$="-icon"], i):has(> svg),
-.content .metric-grid.metric-grid > * > span:has(> svg),
-.content .metric-grid.metric-grid > * > svg,
-.content .metric-grid.metric-grid > .card > button > span:has(> svg),
-.content .metric-grid.metric-grid .performance-stat-content > span {
-  position: absolute;
-  top: var(--metric-padding);
-  right: var(--metric-padding);
-}
-.content .metric-grid.metric-grid :is(div, span):has(> strong) > strong,
-.content .metric-grid.metric-grid :is(div, span):has(> strong) > :is(small, .small, span):first-child {
-  padding-right: calc(var(--metric-icon) + 8px);
-}
-.content .connection-overview.metric-grid > button > svg { display: none; }
-
 @media(min-width:801px){
  .content .metric-grid.metric-grid {
    grid-template-columns:none;
@@ -443,15 +427,6 @@
    grid-auto-columns:minmax(0,1fr);
  }
 }
-@container(max-width:9rem){
- .content .metric-grid.metric-grid :is([class$="-icon"], i):has(> svg),
- .content .metric-grid.metric-grid > * > :is(span:has(> svg),svg),
- .content .metric-grid.metric-grid > .card > button > span:has(> svg),
- .content .metric-grid.metric-grid .performance-stat-content > span {display:none}
- .content .metric-grid.metric-grid :is(div, span):has(> strong) > :is(strong,small,.small,span):first-child,
- .content .metric-grid.metric-grid :is(div, span):has(> strong) > strong {padding-right:0}
-}
-
 @media (min-width:801px) and (max-width:1000px){
  .content .metric-grid.metric-grid {--metric-padding:5px;gap:5px}
 }

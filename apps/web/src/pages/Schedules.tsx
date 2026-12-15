@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import BackupScheduleForm from '../components/BackupScheduleForm';
 import {nextTime,formatNextRun,jobNodes,backupPolicyIncludesNode,backupNodeLabel} from '../backup-selection';
 import BackupNodeFilter from '../components/BackupNodeFilter';
@@ -19,7 +20,6 @@ import {inventoryComplete} from '../proxmox-state';
 const enabled=(r:any)=>![false,0,'0','false'].includes(r.enabled);
 const name=(r:any)=>r.comment||r.description||r.dataset||String(r.id);
 const frequency=(r:any)=>typeof r.schedule==='string'?r.schedule:r.schedule?Object.entries(r.schedule).map(([k,v])=>`${k}: ${v}`).join(' / '):'Not reported';
-const colors=['#3985ff','#1dd59c','#a855f7','#ffac33','#eb5689'];
 const target=(r:any)=>r.provider==='truenas'?r.dataset:r.vmid?`Guest ${r.vmid}`:r.exclude?`All guests except ${r.exclude}`:r.all?'All guests':r.pool||'Provider selection';
 const relative=(t:number,now:number)=>{const m=Math.max(0,Math.floor((t-now)/60000)),h=Math.floor(m/60),d=Math.floor(h/24);return d?`in ${d}d ${h%24}h`:h?`in ${h}h ${m%60}m`:m?`in ${m}m`:'in <1m'};
 export default function Schedules({navigation}:{navigation?:import('react').ReactNode}){
