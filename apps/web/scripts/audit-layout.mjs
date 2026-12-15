@@ -9,11 +9,11 @@ import assert from 'node:assert/strict';
 import {createServer,preview} from 'vite';
 const auditLocale=process.env.LAYOUT_LOCALE||'en-GB',code=auditLocale.split('-')[0],pack=code==='en'?{}:JSON.parse(readFileSync(new URL('../src/i18n/packs/'+code+'.json',import.meta.url),'utf8')),copy=value=>pack[value]||value;
 const languageChoices=[
- ['fr-FR','FR','Français','Vue d’ensemble'],
- ['es-ES','ES','Español','Resumen'],
- ['de-DE','DE','Deutsch','Übersicht'],
- ['pt-PT','PT','Português','Visão geral'],
- ['en-GB','EN','English','Overview'],
+ ['fr-FR','FR','Français','i-Clusters Tableau de bord'],
+ ['es-ES','ES','Español','i-Clusters Panel'],
+ ['de-DE','DE','Deutsch','i-Clusters Dashboard'],
+ ['pt-PT','PT','Português','i-Clusters Painel'],
+ ['en-GB','EN','English','i-Clusters Dashboard'],
 ];
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import path from 'node:path';
@@ -477,7 +477,8 @@ try{
      const clear=color=>color==='transparent'||color==='rgba(0, 0, 0, 0)'||/rgba\([^)]*,\s*0\)$/.test(color);
      const findings=new Set();
      for(const icon of document.querySelectorAll('svg,.page-image-icon img,.brand-mark img')){
-      if(icon.closest('.recharts-wrapper'))continue;
+      // Overview metrics intentionally use mint and sand icon tiles.
+      if(icon.closest('.recharts-wrapper,.dash-stat > i'))continue;
       let element=icon;
       for(let depth=0;element&&depth<4;depth++,element=element.parentElement){
        if(element.matches('td,th,tr,.theme-switch-track')||element instanceof SVGElement&&element.tagName.toLowerCase()!=='svg')break;
@@ -492,7 +493,7 @@ try{
     failures.push(...painted.map(issue=>`${width}px ${route}: painted icon surface ${issue}`));
    }
    if(route==='/ai'){
-    await page.getByRole('heading',{name:copy('Overview'),exact:true}).waitFor();
+    await page.getByRole('heading',{name:'i-Clusters '+copy('Dashboard'),exact:true}).waitFor();
     assert.equal(new URL(page.url()).pathname,'/');
     assert.equal(await page.locator('.assistant-workspace').count(),0);
     assert.equal(await page.getByRole('link',{name:copy('AI Assistant'),exact:true}).count(),0);
@@ -620,7 +621,7 @@ try{
      const issues=[];
      if(location.pathname==='/'){
       if(document.body.textContent.includes('Alerts & Updates'))issues.push('Removed overview panel is still present');
-      if(innerWidth>=1440){const cards=[...document.querySelectorAll('.overview-primary-row>.card')].map(e=>e.getBoundingClientRect());if(cards.length===2&&Math.abs(cards[0].top-cards[1].top)>2)issues.push('Primary widgets are not in the same row');const tiles=[...document.querySelectorAll('.overview-primary-row .resource-tile')].map(e=>e.getBoundingClientRect().top);if(new Set(tiles.map(Math.round)).size>1)issues.push('Resource metrics do not share a desktop row');}
+      if(innerWidth>=1440){const cards=[...document.querySelectorAll('.dash-main > *')].map(e=>e.getBoundingClientRect());if(cards.length===2&&Math.abs(cards[0].top-cards[1].top)>2)issues.push('Primary widgets are not in the same row');const tiles=[...document.querySelectorAll('.dash-rings .resource-tile')].map(e=>e.getBoundingClientRect().top);if(new Set(tiles.map(Math.round)).size>1)issues.push('Resource metrics do not share a desktop row');}
      }
      if(location.pathname==='/docker'){
       if(document.querySelector('.docker-host-picker'))issues.push('Separate host picker panel is still present');
