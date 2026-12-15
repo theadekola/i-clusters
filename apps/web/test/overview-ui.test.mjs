@@ -162,3 +162,16 @@ test('overview distinguishes an offline cluster from a responding API',async()=>
  const page=await mounted('pages/Overview.tsx',{},async p=>p==='/cluster-profiles'?{clusters:[{id:'default',name:'Fixture',configured:true,status:'offline'}]}:p==='/backups'?{points:[],jobs:[]}:sample());
  try{assert.match(page.container.querySelector('.overview-toolbar p').textContent,/Offline/);assert.doesNotMatch(page.container.querySelector('.overview-toolbar p').textContent,/Connected infrastructure responding/)}finally{await page.close()}
 });
+
+test('cluster traffic sums only shared, complete samples in Mbps',async()=>{
+ const built=await component('pages/OverviewTraffic.tsx');
+ try{
+  const {trafficSeries}=built.module;
+  const row=(time,netin,netout)=>({time,netin,netout});
+  const first=[row(4,125000,0),row(3,0,null),row(2,125000,125000),row(1,250000,0)];
+  const second=[row(1,125000,125000),row(3,0,0),row(4,0,0)];
+  assert.deepEqual(trafficSeries([first,second]),[{time:1,rx:3,tx:1},{time:4,rx:1,tx:0}]);
+  assert.deepEqual(trafficSeries([first,[]]),[]);
+  assert.deepEqual(trafficSeries([[row(1,-1,0),row(2,NaN,0)]]),[]);
+ }finally{built.cleanup()}
+});
