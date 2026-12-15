@@ -73,10 +73,11 @@ export default function Login({onLogin}:{onLogin:()=>void}){
   {!needsOwner&&!challenge&&<div className="login-options"><label className="login-remember"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/><span>Remember this device</span></label>
    <button type="button" disabled={loading} onClick={()=>{setPassword('');setError('');setShowPassword(false);setRecovering(true)}}>Forgot password?</button></div>}
   <button className="btn primary" disabled={loading} aria-busy={loading}>{loading?'Please wait…':needsOwner?'Create owner account':challenge?'Verify & Sign in':'Sign in'}<ArrowRight size={18}/></button><footer><nav className="brand-links" aria-label="i-Clusters links">
-   <a href="https://www.i-clusters.com" target="_blank" rel="noopener noreferrer">i-Clusters</a>
-   <a href="https://github.com/theadekola/i-clusters" target="_blank" rel="noopener noreferrer">GitHub</a>
-   <a href={needsOwner?documentation.ownerSetup:documentation.signIn} target="_blank" rel="noopener noreferrer">Documentation</a>
-   <a href="https://www.i-clusters.com/donate.html" target="_blank" rel="noopener noreferrer">Donate</a>
+   <a href="https://www.i-clusters.com" rel="noreferrer">i-Clusters</a>
+   <a href="https://github.com/theadekola/i-clusters" rel="noreferrer">GitHub</a>
+   <a href={needsOwner?documentation.ownerSetup:documentation.signIn} rel="noopener noreferrer">Documentation</a>
+   <a href="https://www.i-clusters.com/support.html" rel="noreferrer">Contact Us</a>
+   <a href="https://www.i-clusters.com/donate.html" target="_blank" rel="noopener noreferrer">Support</a>
   </nav></footer>
  </form>
  {recovering&&<SignInRecovery initial={username} close={()=>setRecovering(false)} complete={name=>{setUsername(name);setRecovering(false);setMessage('Password changed. Sign in with your new password.')}}/>}

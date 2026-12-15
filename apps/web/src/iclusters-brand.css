@@ -36,8 +36,8 @@
 .login-support a:hover,.brand-links a:hover{text-decoration:underline}
 .login-support span{color:var(--theme-muted);line-height:1.5}
 .brand-links {
-  display:grid;
-  grid-template-columns:repeat(4,auto);
+  display:flex;
+  flex-wrap:wrap;
   justify-content:center;
   align-items:center;
   font-size:12px;
@@ -47,11 +47,7 @@
   text-align:center;
   white-space:nowrap;
 }
-.brand-links a + a {border-inline-start:1px solid var(--theme-border)}
-@media (max-width:360px) {
-  .brand-links {grid-template-columns:repeat(2,auto)}
-  .brand-links a:nth-child(3) {border-inline-start:0}
-}
+
 .login-page .login-error{background:#3d182a;border-color:#a34b68;color:#ffccda;font-size:14px;line-height:1.5}
 @media(max-width:520px){.login-page{padding:24px 16px}.login-page .login-card{padding:27px 24px 22px;border-radius:22px;gap:18px}.login-page .login-logo img{width:86px;height:86px}.login-page .login-logo strong{font-size:34px}.login-page .login-card h1{font-size:19px}}
 @media(prefers-reduced-transparency:reduce){.login-page .login-card{backdrop-filter:none;background:var(--theme-surface)}}
