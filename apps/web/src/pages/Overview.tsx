@@ -1,3 +1,4 @@
+import {translate,useLocale} from '../i18n/locale';
 import {useClusterProfiles} from '../cluster-profiles';
 import './overview-workspace.css';
 import RefreshButton from '../components/RefreshButton';
@@ -60,6 +61,7 @@ function ResourceSearch({nodes,guests,inventory}:{nodes:any[],guests:any[],inven
  </div>,slot);
 }
 export default function Overview(){
+ const locale=useLocale();
  const session=useApi<any>('/auth/me',null);const operator=['operator','admin','owner'].includes(session.data?.user?.role);
  const {data:dashboard,error,loading,refresh,lastSuccess}=useApi<any>('/dashboard',null);
  const {current:profile,error:profileError}=useClusterProfiles();
@@ -147,7 +149,7 @@ export default function Overview(){
  <NodeAvailability data={data}/>
  <div className="dash-main">
  {has('map')&&<section className="dash-panel dash-topology">
-  <header><h2><ChartColumn/>Infrastructure Topology</h2><Link to="/network" aria-label="Network Map"><ArrowUpRight size={19}/></Link></header>
+  <header><h2><ChartColumn/>Infrastructure Topology</h2><Link to="/network" aria-label={translate('Network Map',locale)}><ArrowUpRight size={19}/></Link></header>
   <div className="dash-diagram">
    <div><Link className="dash-hub" to="/proxmox"><Layers/><div><b>{profile?.name||'Proxmox Cluster'}</b><small>{providerOffline?'Offline':healthy?'Healthy':'Unknown'}</small></div></Link>
     <div className="dash-nodes">{nodes.slice(0,2).map((n:any)=><Link key={n.name} to={nodeLocation(n.name)}>
@@ -163,7 +165,7 @@ export default function Overview(){
  </section>}
  {has('resources')&&<div className="dash-right">
  <section className="dash-panel">
-  <header><h2><ChartColumn/>Resource Usage ({node||'Cluster'})</h2><Link aria-label="Performance Reports" to={'/monitoring?tab=Performance%20Reports&source='+encodeURIComponent(node?'node:'+node:'cluster')}><ArrowUpRight size={18}/></Link></header>
+  <header><h2><ChartColumn/>Resource Usage ({node||'Cluster'})</h2><Link aria-label={translate('Performance Reports',locale)} to={'/monitoring?tab=Performance%20Reports&source='+encodeURIComponent(node?'node:'+node:'cluster')}><ArrowUpRight size={18}/></Link></header>
   <div className="dash-rings">{[['CPU Usage',cpu,capacity.cores?capacity.cores+' cores':''],['Memory Usage',memory,bytes(capacity.totalMemory)],['Storage Usage',disk,bytes(capacity.totalStorage)]].map(([label,value,total],i)=>{
    const pct=resourcesFresh&&typeof value==='number'?Math.min(100,Math.max(0,value)):0;
    return <div key={label} data-missing={!resourcesFresh||typeof value!=="number"} className="resource-tile dash-gauge">
@@ -185,7 +187,7 @@ export default function Overview(){
   {!activity.length&&!attention.error&&<p>{attention.loading?'Loading…':'No recent activities.'}</p>}
  </section>}
  {has('health')&&<section className="dash-panel">
-  <header><h2><ShieldCheck/>System Health &amp; Security</h2><Link to="/monitoring" aria-label="View Details"><ArrowUpRight size={18}/></Link></header>
+  <header><h2><ShieldCheck/>System Health &amp; Security</h2><Link to="/monitoring" aria-label={translate('View Details',locale)}><ArrowUpRight size={18}/></Link></header>
   <div className="dash-health">
    <Link to="/monitoring"><Layers/><div>Services<div className="actual-health"><strong>{cardValue(configured?Math.round(100*reachable/configured):null,resourceReading)}</strong>{resourcesFresh&&!!configured&&'%'}</div></div></Link>
    <Link to="/account?section=Security"><User/><div>Access role<b>{session.data?.user?.role||'Unknown'}</b></div></Link>
