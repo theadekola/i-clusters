@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import {InspectableRow,SelectionBody} from '../components/TableActions';
 import {isActionCancelled} from '../action-cancellation';
 import ProxmoxSectionHeader from '../components/ProxmoxSectionHeader';
@@ -16,7 +17,6 @@ import {useApi} from '../hooks';
 import {confirmedApi} from '../api';
 import {Card,Badge,Modal} from '../components/UI';
 const bytes=(v:any)=>v==null?'Unavailable':`${(v/(v>=1024**4?1024**4:1024**3)).toFixed(1)} ${v>=1024**4?'TiB':'GiB'}`;
-const colors=['#3985ff','#a855f7','#1dd59c','#ffac33','#22b8e4','#f36e91','#73b57c','#8b9afe'];
 const total=(rows:any[],key:string)=>rows.length&&rows.every(r=>typeof r[key]==='number')?rows.reduce((n,r)=>n+r[key],0):null;
 // Shared storage has one cluster capacity; local stores remain distinct per node.
 const distinct=distinctStorage;

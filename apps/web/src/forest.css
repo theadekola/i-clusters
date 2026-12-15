@@ -38,7 +38,6 @@
  background:var(--copper)!important;color:#080D10!important;
 }
 :root[data-preset="warm"][data-theme] #primary-navigation .nav-item:not(.active){color:#f4f5f2!important}
-:root[data-preset="warm"] #primary-navigation .nav-item svg{color:inherit!important}
 :root[data-preset="warm"] #primary-navigation:not(.collapsed) .sidebar-account{margin-bottom:clamp(10px,6vh,62px)}
 :root[data-preset="warm"] .status-dot{background:var(--healthy)}
 :root[data-preset="warm"] .status-dot.warning{background:var(--warning)}
@@ -62,8 +61,6 @@
   background-size:100% 100%,min(67vw,105vh) auto;
  }
 }
-:root[data-preset="warm"] #primary-navigation .nav-item:not(.profile-trigger) img{filter:brightness(0) invert(1)}
-:root[data-preset="warm"] #primary-navigation .nav-item.active img{filter:brightness(0)}
 :root[data-preset="warm"] .network-tree .topology-dot:is(.online,.running){--status-fill:#16A34A}
 :root[data-preset="warm"] .network-tree .topology-dot:is(.stopped,.inactive){--status-fill:#6B7280}
 :root[data-preset="warm"] .network-tree .topology-dot:is(.offline,.failed){--status-fill:#DC2626}

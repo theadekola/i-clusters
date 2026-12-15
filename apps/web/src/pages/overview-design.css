@@ -1,10 +1,8 @@
 .dash.overview-v2{
- --dash-green:var(--emerald,#4ad6e5);--dash-accent:var(--copper,#84baff);
  --line:1px solid var(--theme-border);--gap:clamp(10px,1vw,16px);
  container:overview / inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);
  color:var(--theme-text);font-size:13px;
 }
-[data-theme="light"] .dash.overview-v2{--dash-green:var(--emerald,#076979);--dash-accent:var(--copper,#075bd8)}
 .dash :is(.dash-panel,.dash-stat,.dash-main,.dash-bottom,.dash-right,.dash-health,.dash-diagram,.dash-nodes) *{min-width:0;overflow-wrap:anywhere}
 .dash .overview-toolbar{margin:0;display:flex;align-items:center;flex-flow:row wrap;gap:10px}
 .dash .overview-toolbar h1{font-size:clamp(23px,2.5cqw,32px);margin:4px 0;line-height:1.15;display:block;letter-spacing:-.035em}
@@ -30,8 +28,8 @@
 :root[data-preset] .content .dash .dash-stat{
  display:flex;flex-flow:row;align-items:flex-start;justify-content:flex-start;gap:10px;min-height:0;text-decoration:none;
 }
-.dash .dash-stat>i{display:grid;place-items:center;border-radius:11px;color:var(--dash-green);background:var(--mint,color-mix(in srgb,var(--dash-green) 12%,transparent));width:clamp(32px,3.7cqw,50px);aspect-ratio:1;flex:none}
-.dash .dash-stat>i.sand{color:var(--dash-accent);background:var(--sand,color-mix(in srgb,var(--dash-accent) 12%,transparent))}
+.dash .dash-stat>i{display:grid;place-items:center;border-radius:11px;color:var(--dash-green);background:var(--metric-tint);width:clamp(32px,3.7cqw,50px);aspect-ratio:1;flex:none}
+.dash .dash-stat>i.sand{color:var(--dash-accent);background:var(--metric-accent-tint)}
 .dash .dash-stat>div{flex:1}
 .dash .dash-stat span,.dash .dash-stat small,.dash .dash-stat strong{display:block;line-height:1.35;margin:0;color:inherit;font-weight:500;font-size:12px}
 .dash .dash-stat strong{font-size:clamp(18px,1.8cqw,24px);font-weight:700;margin:2px 0}
@@ -139,9 +137,6 @@
  .content.content .dash .overview-toolbar>div:first-child>p{min-height:0}
  .content.content .dash .overview-toolbar>.dash-pills{grid-column:2;grid-row:1;justify-content:flex-end}
  .content.content .dash .overview-toolbar>.overview-controls{grid-column:2;grid-row:2}
-}
-:root[data-preset="midnight-cyan"][data-theme="light"] .content:has(.dash){
- --theme-border:#e1e7e9;--theme-surface:#fff;--theme-text:#080d10;background:#fafbfb;
 }
 .dash .dash-activity header select{max-width:130px!important;min-width:0!important;width:auto!important}
 .dash .dash-activity time{flex-basis:auto;max-width:118px}

@@ -1,3 +1,4 @@
+import {chartColors as colors} from '../chart-colors';
 import {Navigate} from 'react-router-dom';
 import {tabKeys} from '../components/UI';
 import {isActionCancelled} from '../action-cancellation';
@@ -24,7 +25,6 @@ import {Play,Pause,RefreshCw as ScrubIcon,Database,HardDrive,Folder,Camera,Activ
 import {useApi,useResourceRefresh} from '../hooks';
 import {confirmedApi} from '../api';
 import {Card,Badge,Modal} from '../components/UI';
-const colors=['#8854ef','#3387ff','#16b7c8','#ffab38','#51c878','#e668a1'];
 const bytes=(n:any)=>typeof n!=='number'||!Number.isFinite(n)?'Unavailable':n>=1024**4?`${(n/1024**4).toFixed(1)} TiB`:n>=1024**3?`${(n/1024**3).toFixed(1)} GiB`:`${(n/1024**2).toFixed(1)} MiB`;
 const enc=encodeURIComponent;
 const online=(r:any)=>['online','ONLINE'].includes(r.status);
