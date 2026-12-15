@@ -912,7 +912,7 @@ try{
    await page.getByRole('link',{name:'Delivery History',exact:true}).click();
    const toolbar=page.locator('.delivery-history-page .notification-toolbar');await toolbar.waitFor();
    const tops=await toolbar.locator(':scope > label,:scope > select').evaluateAll(fields=>fields.map(f=>Math.round(f.getBoundingClientRect().top)));
-   assert.equal(tops.length,5);if(width>900)assert.equal(new Set(tops).size,1);
+   assert.equal(await toolbar.locator('input').count(),0);assert.equal(tops.length,4);if(width>900)assert.equal(new Set(tops).size,1);
    await page.getByLabel('Notification details sample').click();
    await page.getByRole('dialog').getByRole('heading',{name:'Notification Delivery Details'}).waitFor();
    await page.keyboard.press('Escape');await page.getByRole('link',{name:'Back to Integrations'}).click();
