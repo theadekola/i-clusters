@@ -1,3 +1,4 @@
+import PageFilter from '../components/PageFilter';
 import {GuestHardware} from '../components/GuestHardware';
 import {useProxmoxTaskNotice} from '../proxmox-task-notice';
 import {vmReadingIssues} from '../vm-reading-issues';
@@ -18,7 +19,7 @@ import {OSIcon} from '../components/BrandIcon';
 import {inventoryComplete} from '../proxmox-state';
 import {useEffect,useMemo,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
-import {Archive,Box,Cpu,HardDrive,MemoryStick,Monitor,MoreHorizontal,Play,Power,RefreshCw,RotateCw,Search,Tag,Network,ArrowDown,ArrowUp,Server,Settings2,Terminal as ShellIcon} from 'lucide-react';
+import {Archive,Box,Cpu,HardDrive,MemoryStick,Monitor,MoreHorizontal,Play,Power,RefreshCw,RotateCw,Tag,Network,ArrowDown,ArrowUp,Server,Settings2,Terminal as ShellIcon} from 'lucide-react';
 import {api,confirmedApi} from '../api';
 import {useApi} from '../hooks';
 import {Badge,Card,Modal} from '../components/UI';
@@ -73,7 +74,7 @@ export default function VirtualMachines({navigation,data,role,clusterUrl,refresh
  {navigation}
   <div className="vm-workspace">
    <Card className="vm-list-card">
-    <div className="vm-filters"><select aria-label="Filter VMs by node" value={node} onChange={e=>setNode(e.target.value)}><option value="all">All Nodes</option>{nodes.map((item:any)=><option key={item.name}>{item.name}</option>)}</select><select aria-label="Filter VMs by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All Status</option>{[...new Set(vms.map((vm:any)=>vm.powerStatus||vm.status).filter(Boolean))].map((value:any)=><option key={value}>{value}</option>)}</select><label className="vm-search"><Search size={14}/><input aria-label="Search virtual machines" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search VMs…"/></label><LayoutSwitch grid={layout==='grid'} onChange={grid=>setLayout(grid?'grid':'list')}/></div>
+    <div className="vm-filters"><select aria-label="Filter VMs by node" value={node} onChange={e=>setNode(e.target.value)}><option value="all">All Nodes</option>{nodes.map((item:any)=><option key={item.name}>{item.name}</option>)}</select><select aria-label="Filter VMs by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All Status</option>{[...new Set(vms.map((vm:any)=>vm.powerStatus||vm.status).filter(Boolean))].map((value:any)=><option key={value}>{value}</option>)}</select><PageFilter label="Search virtual machines" value={search} onFilter={setSearch}/><LayoutSwitch grid={layout==='grid'} onChange={grid=>setLayout(grid?'grid':'list')}/></div>
     {layout==='list'&&<MobileGuestList guests={visible} kind="vm" select={setSelected}/>}
     {layout==='list'?<div className="table-wrap" ref={listRef}><table className="vm-table"><thead><tr><th>ID</th><th>Name</th><th>Node</th><th>Status</th><th>CPU</th><th>Memory</th><th>Disk</th><th>Uptime</th><th>Actions</th></tr></thead><SelectionBody>{visible.map((vm:any)=><InspectableRow key={vm.id} className={current?.id===vm.id?'selected':''} onInspect={()=>setSelected(vm.id)} aria-label={`Virtual machine ${vm.name}`}><td>{vm.id}</td><td><button type="button" className="vm-row-name resource-name-action" aria-label={`Open VM ${vm.name}`} onClick={event=>{event.stopPropagation();setSelected(vm.id);}}><Monitor size={15}/><b>{vm.name}</b></button></td><td>{vm.node}</td><td><GuestStatus status={vm.status}/></td><td>{percent(vm.cpu)}</td><td><Meter value={vm.memoryPercent} text={vm.memoryTotal!=null?`${bytes(vm.memory)} / ${bytes(vm.memoryTotal)}`:bytes(vm.memory)}/></td><td><Meter value={vm.diskPercent} text={filesystemUsage(vm,'Usage unavailable')}/></td><td>{duration(vm.uptime)}</td><td><button type="button" className="btn secondary" onClick={()=>setSelected(vm.id)}>Details</button></td></InspectableRow>)}</SelectionBody></table></div>:<div className="pve-resource-grid">
      {visible.map((vm:any)=><ProxmoxResourceCard key={vm.id} kind="vm" resource={vm}

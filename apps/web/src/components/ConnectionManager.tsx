@@ -1,3 +1,4 @@
+import PageFilter from '../components/PageFilter';
 import {confirmChoice} from '../confirm-choice';
 import {useClusterProfiles} from '../cluster-profiles';
 import {clusterId} from '../cluster-context';
@@ -12,7 +13,7 @@ import BrandIcon from './BrandIcon';
 import ConfigurationDialog from './ConfigurationDialog';
 import {useEffect,useState,type ReactNode} from 'react';
 import {Link,useNavigate,useSearchParams} from 'react-router-dom';
-import {Plus,Search,Check,ArrowUpRight,Settings,LayoutGrid,List,RefreshCw,Wifi,AlertCircle,Bell,Layers,Clock,Trash2,Download} from 'lucide-react';
+import {Plus,Check,ArrowUpRight,Settings,LayoutGrid,List,RefreshCw,Wifi,AlertCircle,Bell,Layers,Clock,Trash2,Download} from 'lucide-react';
 import {useApi} from '../hooks';
 import {api,setDockerHost} from '../api';
 import {Card,Badge,Modal} from './UI';
@@ -33,7 +34,7 @@ function checkedTime(value:string){
   ?date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})
   :compactTime(value);
 }
-function ConnectionHeader({actions}:{actions?:ReactNode}){return <header className="settings-overview-heading"><PageIcon name="settings" size={31}/><div><h1>Connections</h1><p>Configure and customize your i-Clusters.</p></div>{actions}</header>}
+function ConnectionHeader({actions}:{actions?:ReactNode}){return <header className="settings-overview-heading"><PageIcon name="settings" size={31}/><h1>Connections</h1><p>Configure and customize your i-Clusters.</p>{actions}</header>}
 export default function ConnectionManager({navigation}:{navigation?:ReactNode}={}){
  const session=useApi<any>('/auth/me',null);
  if(session.error)return <p role="alert">{session.error}</p>;
@@ -87,7 +88,7 @@ function OwnerConnections({navigation}:{navigation?:ReactNode}){
  {(error||cluster.error||direct.error||nodes.error||health.error)&&<div className="connection-feedback" role="alert"><p className="error">{error||cluster.error||direct.error||nodes.error||health.error}</p><button type="button" className="btn secondary small" aria-busy={busy} disabled={busy} onClick={checkSetup}>Retry connection checks</button></div>}{message&&<p role="status" className="connection-feedback">{message}</p>}
  {removeProfile&&<RemoveClusterDialog profile={removeProfile} onClose={()=>setRemoveProfile(null)} onRemoved={()=>{setRemoveProfile(null);setSelected('');void refresh()}}/>}
  {section==='host'?<ClusterHosts/>:<>
- <div className="connection-section-heading" id="connection-health"><div><h2>{section==='connected'?'Connected sources':'Complete your connections'}</h2><p>{section==='connected'?'Verified infrastructure sources and their management pages.':'Resolve access issues below. Guest agents and optional Docker setup are listed separately.'}</p></div><label className="connection-search"><Search size={17}/><input aria-label="Search connections" placeholder="Search name, node or address…" value={search} onChange={e=>setSearch(e.target.value)}/></label></div>
+ <div className="connection-section-heading" id="connection-health"><div><h2>{section==='connected'?'Connected sources':'Complete your connections'}</h2><p>{section==='connected'?'Verified infrastructure sources and their management pages.':'Resolve access issues below. Guest agents and optional Docker setup are listed separately.'}</p></div><PageFilter label="Search connections" value={search} onFilter={setSearch}/></div>
  <div className="connections-controls"><div className="connection-filters" role="group" aria-label="Filter connection type">{['all','proxmox','docker','other'].map(kind=><button className={`btn secondary small ${filter===kind?'active':''}`} aria-pressed={filter===kind} key={kind} onClick={()=>setFilter(kind)}>{kind==='all'?'All':kind==='other'?'Services':titles[kind]} ({count(kind)})</button>)}</div><div className="connection-view"><button className="icon-btn" aria-label="Grid view" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><LayoutGrid size={19}/></button><button className="icon-btn" aria-label="List view" aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={19}/></button><select aria-label="Sort connections" value={sort} onChange={e=>setSort(e.target.value)}><option value="name">Name (A–Z)</option><option value="status">Status</option></select></div></div>
  {health.loading&&!rows.length&&<p role="status"><ReportLoading/></p>}
  <div className={`connection-inventory ${view}`} aria-label="Connection inventory">{matches.map((r:any)=>

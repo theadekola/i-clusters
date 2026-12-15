@@ -1,3 +1,4 @@
+import PageFilter from '../components/PageFilter';
 import {GuestHardware} from '../components/GuestHardware';
 import {useProxmoxTaskNotice} from '../proxmox-task-notice';
 import {Link} from 'react-router-dom';
@@ -17,7 +18,7 @@ import {OSIcon} from '../components/BrandIcon';
 import {inventoryComplete} from '../proxmox-state';
 import {useEffect,useMemo,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
-import {Archive,Box,Cpu,HardDrive,MemoryStick,MoreHorizontal,Play,Power,RefreshCw,RotateCw,Search,Tag,Terminal,Network,ArrowDown,ArrowUp,Settings2,Monitor} from 'lucide-react';
+import {Archive,Box,Cpu,HardDrive,MemoryStick,MoreHorizontal,Play,Power,RefreshCw,RotateCw,Tag,Terminal,Network,ArrowDown,ArrowUp,Settings2,Monitor} from 'lucide-react';
 import {api,confirmedApi} from '../api';
 import {useApi} from '../hooks';
 import {Badge,Card,Modal} from '../components/UI';
@@ -68,7 +69,7 @@ export default function LxcContainers({navigation,data,role,clusterUrl,refresh,l
  {navigation}
   <div className="vm-workspace">
    <Card className="vm-list-card">
-    <div className="vm-filters"><select aria-label="Filter containers by node" value={node} onChange={e=>setNode(e.target.value)}><option value="all">All Nodes</option>{nodes.map((item:any)=><option key={item.name}>{item.name}</option>)}</select><select aria-label="Filter containers by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All Status</option>{[...new Set(containers.map((ct:any)=>ct.status).filter(Boolean))].map((value:any)=><option key={value}>{value}</option>)}</select><label className="vm-search"><Search size={14}/><input aria-label="Search containers" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search containers…"/></label><LayoutSwitch grid={layout==='grid'} onChange={grid=>setLayout(grid?'grid':'list')}/></div>
+    <div className="vm-filters"><select aria-label="Filter containers by node" value={node} onChange={e=>setNode(e.target.value)}><option value="all">All Nodes</option>{nodes.map((item:any)=><option key={item.name}>{item.name}</option>)}</select><select aria-label="Filter containers by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All Status</option>{[...new Set(containers.map((ct:any)=>ct.status).filter(Boolean))].map((value:any)=><option key={value}>{value}</option>)}</select><PageFilter label="Search containers" value={search} onFilter={setSearch}/><LayoutSwitch grid={layout==='grid'} onChange={grid=>setLayout(grid?'grid':'list')}/></div>
     {layout==='list'&&<MobileGuestList guests={visible} kind="lxc" select={setSelected}/>}
     {layout==='list'?<div className="table-wrap" ref={listRef}><table className="vm-table"><thead><tr><th>ID</th><th>Name</th><th>Node</th><th>Status</th><th>CPU</th><th>Memory</th><th>Root disk</th><th>Uptime</th><th>Actions</th></tr></thead><SelectionBody>{visible.map((ct:any)=><InspectableRow key={ct.id} className={current?.id===ct.id?'selected':''} onInspect={()=>setSelected(ct.id)} aria-label={`Container ${ct.name}`}><td>{ct.id}</td><td><button type="button" className="vm-row-name resource-name-action" aria-label={`Open CT ${ct.name}`} onClick={event=>{event.stopPropagation();setSelected(ct.id);}}><Box size={15}/><b>{ct.name}</b></button></td><td>{ct.node}</td><td><GuestStatus status={ct.status}/></td><td>{percent(ct.cpu)}</td><td><Meter value={ct.memoryPercent} text={ct.memoryTotal!=null?`${bytes(ct.memory)} / ${bytes(ct.memoryTotal)}`:bytes(ct.memory)}/></td><td><Meter value={ct.diskPercent} text={ct.diskTotal!=null&&ct.disk!=null?`${bytes(ct.disk)} used / ${bytes(Math.max(0,ct.diskTotal-ct.disk))} free`:ct.diskTotal>0?`${bytes(ct.diskTotal)} root capacity`:bytes(ct.disk)}/></td><td>{duration(ct.uptime)}</td><td><button type="button" className="btn secondary" onClick={()=>setSelected(ct.id)}>Details</button></td></InspectableRow>)}</SelectionBody></table></div>:<div className="pve-resource-grid">
      {visible.map((ct:any)=><ProxmoxResourceCard key={ct.id} kind="lxc" resource={ct}

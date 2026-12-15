@@ -213,12 +213,12 @@
     border-radius:var(--material-radius)!important;
   }
   @media (hover:hover) and (pointer:fine) and (forced-colors:none) {
-    /* Keep surrounding sections still while interacting with a nested tile. */
-    &:hover:not(:disabled,[aria-disabled=true],[inert],[inert] *):not(:has(
-      :is(.card,.dash-stat,.dash-panel,.dash-health > *,.dash-nodes > a,.dash-hub,
-        .metric-grid > *,.monitor-resource,.shell-host,[class$="-card"],[class$="-tile"],
-        .quick-grid > *,.pve-quick > *,.storage-quick > *):hover
-    )) {
+    /* Only individual tiles get feedback. Layout panels share .card too. */
+    &:is(button,a,[role=button],.dash-stat,.dash-health > *,.dash-hub,.metric-grid > *,
+         .pve-resource-card,.shell-host,.cluster-host-card,.vm-card,.node-grid-card,
+         .resource-tile,.integration-tile,.connection-add-tile,.docker-stack-card,
+         .docker-update-card,.users-account-card,.backup-grid-card,.storage-card,
+         .overview-stat,.pve-stat,.metric-card,.storage-stat,.monitor-resource):hover:not(:disabled,[aria-disabled=true],[inert],[inert] *) {
       /* Full-card links also inherit the shared control hover colours. */
       --theme-highlight:var(--card-tint);
       background:var(--card-tint)!important;

@@ -1,3 +1,4 @@
+import PageFilter from '../components/PageFilter';
 import {api} from '../api';
 import {reportCluster,clusterReportFilename} from '../cluster-context';
 import {useState,useRef} from 'react';
@@ -78,7 +79,7 @@ export default function AccountActivity({user,date}:{user:any;date:(v:string)=>s
       <div className="activity-tools"><section className="activity-card"><div className="activity-title"><Filter/><h3>Filters</h3></div>
       <div className="activity-filters"><label>Time Range<select value={days} onChange={e=>{setDays(e.target.value);setLimit(7)}}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option></select></label>
       <label>Category<select value={group} onChange={e=>{setGroup(e.target.value);setLimit(7)}}><option value="all">All activities</option>{Object.entries(groups).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-      <label>Search activity<input type="search" value={search} maxLength={200} placeholder="Search actions or devices" onChange={e=>{setSearch(e.target.value);setLimit(7)}}/></label></div></section>
+      <PageFilter label="Search activity" value={search} onFilter={next=>{setSearch(next);setLimit(7)}}/></div></section>
       <SignIns rows={report.logins} date={date}/><div className="activity-actions"><button className="btn secondary" onClick={clear}><RotateCcw size={16}/>Clear Filters</button><button className="btn primary" disabled={busy||!matches.length} onClick={exportRows}><Download size={16}/>Export Activity</button></div></div></div></>}
   </div>
 }
