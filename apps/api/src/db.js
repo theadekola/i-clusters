@@ -1,6 +1,6 @@
-import {accountAccessSchema} from './account-access.js';
-import {usageSchema} from './product-usage.js';
-import {permissionSchema} from './account-permissions.js';
+import { accountAccessSchema } from './account-access.js';
+import { usageSchema } from './product-usage.js';
+import { permissionSchema } from './account-permissions.js';
 import pg from 'pg';
 const { Pool } = pg;
 export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -129,5 +129,4 @@ export async function migrate(db = pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
-
 }
