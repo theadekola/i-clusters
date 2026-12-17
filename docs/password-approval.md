@@ -22,4 +22,4 @@ Direct Docker API, standalone connectors without a verifiable Proxmox SSH mappin
 
 Update the API and frontend together. Tests use local fixtures and do not install software or change live hosts.
 
-Host checks follow the [automatic SSH known-host policy](docs/automatic-ssh-host-verification.md). New endpoints use first-contact trust, saved verified fingerprints are retained, and changed keys are blocked. There is no manual fingerprint checkbox in the approval dialog.
+Host checks follow the [automatic SSH known-host policy](automatic-ssh-host-verification.md). New endpoints use first-contact trust, saved verified fingerprints are retained, and changed keys are blocked. There is no manual fingerprint checkbox in the approval dialog.

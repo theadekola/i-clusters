@@ -1,35 +1,46 @@
 import assert from 'node:assert/strict';
-import {once} from 'node:events';
+import { once } from 'node:events';
 import http from 'node:http';
 import test from 'node:test';
-import {WebSocket, WebSocketServer} from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 
 process.env.JWT_SECRET ||= 'test-only-console-secret-aaaaaaaaaaaaaaaaaaaaaaaa';
 process.env.JWT_REFRESH_SECRET ||= 'test-only-refresh-secret-aaaaaaaaaaaaaaaaaaaaaaa';
-const {createApp} = await import('../src/app.js');
-const {createProxmoxConsole, consoleSocketPath} = await import('../src/proxmox-console.js');
+const { createApp } = await import('../src/app.js');
+const { createProxmoxConsole, consoleSocketPath } = await import('../src/proxmox-console.js');
 
 async function listen(server, t) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => { server.closeAllConnections(); server.close(); });
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   return `http://127.0.0.1:${server.address().port}`;
 }
 
 test('Proxmox consoles use the configured cluster and bind each relay to one signed-in browser', async t => {
   const calls = [];
-  let failure = 0, status = 'running', portOverride, nodeStatus = 'online';
+  let failure = 0,
+    status = 'running',
+    portOverride,
+    nodeStatus = 'online';
   const password = 'vnc-pass';
   const ticket = password + ':PVEVNC:fixture+/=';
   const authorization = 'PVEAPIToken=console@pve!test=fixture-secret';
   const provider = http.createServer(async (req, res) => {
     calls.push(req.url);
     assert.equal(req.headers.authorization, authorization);
-    if (req.url === '/api2/json/nodes') return res.end(JSON.stringify({data: [{node: 'node01', status: nodeStatus}]}));
+    if (req.url === '/api2/json/nodes')
+      return res.end(JSON.stringify({ data: [{ node: 'node01', status: nodeStatus }] }));
     if (req.url.endsWith('/cluster/resources')) {
-      return res.end(JSON.stringify({data: [
-        {node: 'node01', vmid: 100, type: 'qemu', status},
-        {node: 'node02', vmid: 101, type: 'lxc', status}
-      ]}));
+      return res.end(
+        JSON.stringify({
+          data: [
+            { node: 'node01', vmid: 100, type: 'qemu', status },
+            { node: 'node02', vmid: 101, type: 'lxc', status },
+          ],
+        }),
+      );
     }
     const isNode = req.url === '/api2/json/nodes/node01/termproxy';
     if (!isNode) assert.match(req.url, /^\/api2\/json\/nodes\/node0[12]\/(qemu\/100|lxc\/101)\/vncproxy$/);
@@ -39,9 +50,13 @@ test('Proxmox consoles use the configured cluster and bind each relay to one sig
     assert.equal(Buffer.concat(chunks).toString(), isNode ? 'cmd=login' : 'websocket=1');
     const isVm = req.url.includes('/qemu/');
     const port = portOverride ?? (isVm ? '5901' : 5901);
-    res.end(JSON.stringify({data: {ticket, port, ...(isVm ? {password} : {}), ...(isNode ? {user:'console@pve!test'} : {})}}));
+    res.end(
+      JSON.stringify({
+        data: { ticket, port, ...(isVm ? { password } : {}), ...(isNode ? { user: 'console@pve!test' } : {}) },
+      }),
+    );
   });
-  const upstream = new WebSocketServer({noServer: true});
+  const upstream = new WebSocketServer({ noServer: true });
   provider.on('upgrade', (req, socket, head) => {
     calls.push(req.url);
     const url = new URL(req.url, 'http://fixture');
@@ -57,16 +72,19 @@ test('Proxmox consoles use the configured cluster and bind each relay to one sig
         client.once('message', frame => {
           assert.equal(frame.toString(), `console@pve!test:${ticket}\n`);
           client.send(Buffer.from('OKnode login: '));
-          client.on('message', (data, binary) => client.send(data, {binary}));
+          client.on('message', (data, binary) => client.send(data, { binary }));
         });
         return;
       }
       client.send(Buffer.from('RFB 003.008\n'));
-      client.on('message', (frame, binary) => client.send(frame, {binary}));
+      client.on('message', (frame, binary) => client.send(frame, { binary }));
     });
   });
   const providerUrl = await listen(provider, t);
-  t.after(() => { for (const client of upstream.clients) client.terminate(); upstream.close(); });
+  t.after(() => {
+    for (const client of upstream.clients) client.terminate();
+    upstream.close();
+  });
   process.env.PROXMOX_URL = providerUrl;
   process.env.PROXMOX_TOKEN_ID = 'console@pve!test';
   process.env.PROXMOX_TOKEN_SECRET = 'fixture-secret';
@@ -75,27 +93,30 @@ test('Proxmox consoles use the configured cluster and bind each relay to one sig
   t.after(guestConsole.close);
   const audit = [];
   const app = createApp({
-    profiles: null, guestConsole,
+    profiles: null,
+    guestConsole,
     authenticate(req, res, next) {
       if (!req.headers.authorization) return res.sendStatus(401);
       const token = req.headers.authorization.split(' ')[1];
       const role = token === 'viewer' ? 'viewer' : token.endsWith('admin') ? 'admin' : 'operator';
-      req.user = {role, sub: 'test-user', sid: 'test-session'};
+      req.user = { role, sub: 'test-user', sid: 'test-session' };
       if (req.headers.authorization === 'Bearer restricted') req.user.permissionKeys = ['vm.view'];
       if (token === 'restricted-admin') req.user.permissionKeys = ['cluster.view'];
-      if (token === 'allowed-admin') req.user.permissionKeys = ['cluster.view','cluster.manage'];
+      if (token === 'allowed-admin') req.user.permissionKeys = ['cluster.view', 'cluster.manage'];
       next();
     },
-    audit: async (_req, ...entry) => audit.push(entry)
+    audit: async (_req, ...entry) => audit.push(entry),
   });
   const controller = http.createServer(app);
   controller.on('upgrade', guestConsole.upgrade);
   const origin = await listen(controller, t);
   const create = (kind = 'qemu', node = 'node01', id = 100, token = 'operator', browserOrigin = origin) =>
     fetch(`${origin}/api/proxmox/console/${kind}/${node}` + (kind === 'node' ? '' : `/${id}`), {
-      method: 'POST', headers: {origin: browserOrigin, ...(token ? {authorization: 'Bearer ' + token} : {})}
+      method: 'POST',
+      headers: { origin: browserOrigin, ...(token ? { authorization: 'Bearer ' + token } : {}) },
     });
-  const connect = (key, browserOrigin = origin) => new WebSocket(origin.replace('http:', 'ws:') + consoleSocketPath, ['binary', key], {origin: browserOrigin});
+  const connect = (key, browserOrigin = origin) =>
+    new WebSocket(origin.replace('http:', 'ws:') + consoleSocketPath, ['binary', key], { origin: browserOrigin });
   const rejected = async socket => {
     const [error] = await once(socket, 'error');
     assert.match(error.message, /403/);
@@ -127,11 +148,17 @@ test('Proxmox consoles use the configured cluster and bind each relay to one sig
     const response = await create();
     assert.equal(response.status, 502);
     assert.equal((await response.json()).error, 'Proxmox returned an invalid console ticket.');
-    assert.equal(calls.slice(callCount).some(url => url.includes('/vncwebsocket')), false);
+    assert.equal(
+      calls.slice(callCount).some(url => url.includes('/vncwebsocket')),
+      false,
+    );
   }
   portOverride = undefined;
 
-  for (const target of [['qemu', 'node01', 100], ['lxc', 'node02', 101]]) {
+  for (const target of [
+    ['qemu', 'node01', 100],
+    ['lxc', 'node02', 101],
+  ]) {
     const response = await create(...target);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -151,27 +178,30 @@ test('Proxmox consoles use the configured cluster and bind each relay to one sig
     await closed;
     await rejected(connect(session.key));
   }
-  assert.equal((await create('node')).status,403);
-  assert.equal((await create('node','node01',null,'restricted-admin')).status,403);
-  assert.equal((await create('node','unknown',null,'allowed-admin')).status,404);
-  nodeStatus='offline';
-  assert.equal((await create('node','node01',null,'allowed-admin')).status,409);
-  nodeStatus='online';
-  failure=403;
-  const forbiddenNode=await create('node','node01',null,'allowed-admin');
-  assert.equal(forbiddenNode.status,403);
-  assert.match((await forbiddenNode.json()).error,/Sys\.Console/);
-  failure=0;
-  const nodeResponse=await create('node','node01',null,'allowed-admin');
-  assert.equal(nodeResponse.status,200);
-  const nodeSession=await nodeResponse.json();
-  assert.deepEqual(Object.keys(nodeSession),['key']);
-  const nodeBrowser=connect(nodeSession.key);
-  assert.equal((await once(nodeBrowser,'message'))[0].toString(),'OKnode login: ');
+  assert.equal((await create('node')).status, 403);
+  assert.equal((await create('node', 'node01', null, 'restricted-admin')).status, 403);
+  assert.equal((await create('node', 'unknown', null, 'allowed-admin')).status, 404);
+  nodeStatus = 'offline';
+  assert.equal((await create('node', 'node01', null, 'allowed-admin')).status, 409);
+  nodeStatus = 'online';
+  failure = 403;
+  const forbiddenNode = await create('node', 'node01', null, 'allowed-admin');
+  assert.equal(forbiddenNode.status, 403);
+  assert.match((await forbiddenNode.json()).error, /Sys\.Console/);
+  failure = 0;
+  const nodeResponse = await create('node', 'node01', null, 'allowed-admin');
+  assert.equal(nodeResponse.status, 200);
+  const nodeSession = await nodeResponse.json();
+  assert.deepEqual(Object.keys(nodeSession), ['key']);
+  const nodeBrowser = connect(nodeSession.key);
+  assert.equal((await once(nodeBrowser, 'message'))[0].toString(), 'OKnode login: ');
   nodeBrowser.send('1:90:24:');
-  assert.equal((await once(nodeBrowser,'message'))[0].toString(),'1:90:24:');
-  const nodeClosed=once(nodeBrowser,'close');
-  guestConsole.revoke('test-user','test-session');
+  assert.equal((await once(nodeBrowser, 'message'))[0].toString(), '1:90:24:');
+  const nodeClosed = once(nodeBrowser, 'close');
+  guestConsole.revoke('test-user', 'test-session');
   await nodeClosed;
-  assert.deepEqual(audit.map(entry => entry[1]), ['qemu:node01:100', 'lxc:node02:101', 'node:node01']);
+  assert.deepEqual(
+    audit.map(entry => entry[1]),
+    ['qemu:node01:100', 'lxc:node02:101', 'node:node01'],
+  );
 });
