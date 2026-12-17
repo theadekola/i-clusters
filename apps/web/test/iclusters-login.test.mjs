@@ -28,7 +28,7 @@ test('i-Clusters sign in retains password visibility, remembered sessions and sa
   ['Contact Us','https://www.i-clusters.com/support.html'],
   ['Support','https://www.i-clusters.com/donate.html']
  ]);
- for(const link of links){assert.equal(link.target,link.pathname==='/donate.html'?'_blank':'');if(link.target)assert.ok(link.relList.contains('noopener'));assert.ok(link.relList.contains('noreferrer'));}
+ assert.equal(links.length,5);for(const link of links){assert.equal(link.target,'_blank');assert.ok(link.relList.contains('noopener'));assert.ok(link.relList.contains('noreferrer'));}
  await change(page,'input[autocomplete=username]','owner');await change(page,'#login-password','secret');await page.click(page.container.querySelector('[aria-label="Show password"]'));assert.equal(page.container.querySelector('#login-password').type,'text');await page.click(page.container.querySelector('input[type=checkbox]'));
  await act(async()=>page.container.querySelector('form').dispatchEvent(new page.dom.window.Event('submit',{bubbles:true,cancelable:true})));assert.deepEqual(request.body,{username:'owner',password:'secret',remember:true});assert.equal(request.loggedIn,true);assert.deepEqual(globalThis.__brandTokens,['access','refresh',true,undefined,false]);
  }finally{delete globalThis.__brandTokens;await page.close()}

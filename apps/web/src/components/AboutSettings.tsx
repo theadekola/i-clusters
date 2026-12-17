@@ -8,7 +8,7 @@ import {Card,Badge} from './UI';
 import UpdateButton from './UpdateButton';
 const repository='https://github.com/theadekola/i-clusters';
 function Block({title,detail,icon:Icon,children,className=''}:any){return <Card className={`settings-overview-card about-settings-card ${className}`}><div className="settings-card-heading"><span><Icon size={23}/></span><div><h2>{title}</h2><p>{detail}</p></div></div>{children}</Card>}
-function Resource({href,title,detail,icon:Icon=ExternalLink}:any){return <a className="about-resource" href={href} target={href==='https://www.i-clusters.com/donate.html'?'_blank':undefined} rel="noopener noreferrer"><Icon size={19}/><span><b>{title}</b>{detail&&<small>{detail}</small>}</span><ExternalLink size={14}/></a>}
+function Resource({href,title,detail,icon:Icon=ExternalLink}:any){return <a className="about-resource" href={href} target="_blank" rel="noopener noreferrer"><Icon size={19}/><span><b>{title}</b>{detail&&<small>{detail}</small>}</span><ExternalLink size={14}/></a>}
 export default function AboutSettings({data,owner,search}:any){
  const system=data.system||{},visible=(text:string)=>(text+' '+translate(text)).toLowerCase().includes(search.toLowerCase()),fact=(label:string,value:any)=><div className="settings-fact" key={label}><span>{label}</span><b>{value??'Not reported'}</b></div>;
  return <div className="about-workspace"><div className="about-column">
