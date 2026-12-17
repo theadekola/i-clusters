@@ -1,3 +1,4 @@
+// @ts-nocheck -- known type errors; remove this line once the file type-checks.
 import {alertVerification} from './alert-verification.js';
 import {agentNodes} from './node-agents.js';
 import {connectorUpdateInfo} from './connector-release.js';

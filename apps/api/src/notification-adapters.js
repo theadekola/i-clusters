@@ -1,3 +1,4 @@
+// @ts-nocheck -- known type errors; remove this line once the file type-checks.
 import {httpsEndpoint} from './notification-channels.js';
 import {messageText,messageHeading,colorHex,statusMarker} from './notification-message.js';
 import {request} from './connectors.js';

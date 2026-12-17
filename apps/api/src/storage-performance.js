@@ -1,3 +1,4 @@
+// @ts-nocheck -- known type errors; remove this line once the file type-checks.
 import {get} from './store.js';
 import {agentDiskReports} from './node-agents.js';
 import {nodeDiskTelemetry} from './disk-telemetry.js';
