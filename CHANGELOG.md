@@ -8,6 +8,8 @@ See the [release notes](docs/releases/v1.0.1.md).
 
 ## Changes on main
 
+- Open every sign-in and Settings → About quick link in a new browser tab. Keep commands, Dockerfile text and configuration values verbatim in every language, translate log-viewer placeholders, and translate multi-line messages as whole sentences. Remove the unreachable assistant page and the `motion` dependency, split framework chunks for better caching, patch `semver` and `vite`, declare Node.js 24, type-check the API and run every database-backed test in CI, keep the web image on the nginx stable branch, move root-level guides into `docs/`, and format sources with Prettier.
+
 - Install the controller in a dedicated, unprivileged Debian 12 or 13 LXC container on Proxmox VE. See the [CT preparation and installation guide](docs/debian-lxc-install.md).
 
 - Adopt Apache License 2.0 for first-party software and link the verified source release and public website policies from Settings → About.
