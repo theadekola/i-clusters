@@ -82,6 +82,8 @@ jobs:
         working-directory: apps/web
       - run: npm test --workspaces=false
         working-directory: apps/web
+      - run: npm run format:check --workspaces=false
+        working-directory: apps/web
       - run: npm run build --workspaces=false
         working-directory: apps/web
       - name: Check SSH pairing and confirmation dialogs on desktop and mobile
