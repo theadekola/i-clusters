@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.2
+
+See the [release notes](docs/releases/v1.0.2.md).
+
 ## v1.0.1
 
 See the [release notes](docs/releases/v1.0.1.md).
