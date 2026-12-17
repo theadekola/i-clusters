@@ -1,6 +1,6 @@
-import {createHash} from 'node:crypto';
+import { createHash } from 'node:crypto';
 
-export const sessionTag = sid => sid ? createHash('sha256').update(sid).digest('hex') : null;
+export const sessionTag = sid => (sid ? createHash('sha256').update(sid).digest('hex') : null);
 
 function eventGroup(action) {
   if (action === 'auth.login') return 'signin';
@@ -12,17 +12,25 @@ function eventGroup(action) {
   return 'infrastructure';
 }
 
-export async function accountActivity(db, cluster, id, actor, filters={}) {
+export async function accountActivity(db, cluster, id, actor, filters = {}) {
   if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
-    throw Object.assign(Error('Invalid account ID'), {status:400});
+    throw Object.assign(Error('Invalid account ID'), { status: 400 });
   }
-  const {before='',days='all',group='all',search='',asOf=new Date().toISOString()}=filters;
-  const groups=['signin','token','security','notification','backup','profile','infrastructure'];
-  if(!['all','7','30'].includes(days)||(group!=='all'&&!groups.includes(group))||typeof search!=='string'||search.length>200||
-      (before!==''&&!/^[1-9][0-9]{0,18}$/.test(before))||typeof asOf!=='string'||!Number.isFinite(Date.parse(asOf))){
-    throw Object.assign(Error('Invalid account activity filters'),{status:400});
+  const { before = '', days = 'all', group = 'all', search = '', asOf = new Date().toISOString() } = filters;
+  const groups = ['signin', 'token', 'security', 'notification', 'backup', 'profile', 'infrastructure'];
+  if (
+    !['all', '7', '30'].includes(days) ||
+    (group !== 'all' && !groups.includes(group)) ||
+    typeof search !== 'string' ||
+    search.length > 200 ||
+    (before !== '' && !/^[1-9][0-9]{0,18}$/.test(before)) ||
+    typeof asOf !== 'string' ||
+    !Number.isFinite(Date.parse(asOf))
+  ) {
+    throw Object.assign(Error('Invalid account activity filters'), { status: 400 });
   }
-  const result = await db.query(`
+  const result = await db.query(
+    `
     WITH classified AS (
       SELECT audit_logs.*,CASE WHEN action='auth.login' THEN 'signin'
         WHEN action ~ '^(account[.]token|api[.]token)' THEN 'token'
@@ -62,10 +70,22 @@ export async function accountActivity(db, cluster, id, actor, filters={}) {
            COALESCE((SELECT json_agg(weeks) FROM weeks),'[]') AS weeks,
            COALESCE((SELECT json_agg(logins) FROM logins),'[]') AS logins,
            COALESCE((SELECT json_agg(devices) FROM devices),'[]') AS devices`,
-    [cluster,id,actor.sub===id,asOf,days==='all'?null:Number(days),group,search.trim().toLowerCase(),before||null]);
-  const {recent,weeks,logins,devices} = result.rows[0];
-  const summary = Object.fromEntries(['total','signin','security','infrastructure'].map(k=>[k,{current:0,previous:0}]));
-  for (const {action,current,previous} of weeks) {
+    [
+      cluster,
+      id,
+      actor.sub === id,
+      asOf,
+      days === 'all' ? null : Number(days),
+      group,
+      search.trim().toLowerCase(),
+      before || null,
+    ],
+  );
+  const { recent, weeks, logins, devices } = result.rows[0];
+  const summary = Object.fromEntries(
+    ['total', 'signin', 'security', 'infrastructure'].map(k => [k, { current: 0, previous: 0 }]),
+  );
+  for (const { action, current, previous } of weeks) {
     const group = eventGroup(action);
     const bucket = group === 'token' ? 'security' : group === 'backup' ? 'infrastructure' : group;
     summary.total.current += current;
@@ -75,13 +95,34 @@ export async function accountActivity(db, cluster, id, actor, filters={}) {
       summary[bucket].previous += previous;
     }
   }
-  const byTag=new Map(logins.filter(row=>row.tag).map(row=>[row.tag,row]));
-  for(const device of devices){
-    const tag=sessionTag(device.id),record=byTag.get(tag);
-    if(record){record.seen=device.seen;record.active=true;record.current=device.id===actor.sid}
-    else logins.push({id:tag,time:device.time,device:device.device,seen:device.seen,active:true,current:device.id===actor.sid});
+  const byTag = new Map(logins.filter(row => row.tag).map(row => [row.tag, row]));
+  for (const device of devices) {
+    const tag = sessionTag(device.id),
+      record = byTag.get(tag);
+    if (record) {
+      record.seen = device.seen;
+      record.active = true;
+      record.current = device.id === actor.sid;
+    } else
+      logins.push({
+        id: tag,
+        time: device.time,
+        device: device.device,
+        seen: device.seen,
+        active: true,
+        current: device.id === actor.sid,
+      });
   }
-  const loginRows=logins.sort((a,b)=>Date.parse(b.seen||b.time)-Date.parse(a.seen||a.time)).slice(0,8)
-    .map(({tag,...record})=>record);
-  return {asOf,next:recent.length>500?recent[499].id:null,summary,logins:loginRows,truncated:recent.length>500,logs:recent.slice(0,500).map(row=>({...row,group:eventGroup(row.action)}))};
+  const loginRows = logins
+    .sort((a, b) => Date.parse(b.seen || b.time) - Date.parse(a.seen || a.time))
+    .slice(0, 8)
+    .map(({ tag, ...record }) => record);
+  return {
+    asOf,
+    next: recent.length > 500 ? recent[499].id : null,
+    summary,
+    logins: loginRows,
+    truncated: recent.length > 500,
+    logs: recent.slice(0, 500).map(row => ({ ...row, group: eventGroup(row.action) })),
+  };
 }

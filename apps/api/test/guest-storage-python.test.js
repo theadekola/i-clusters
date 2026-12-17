@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
-test('guest expansion script validates layouts and stale plans before growing and reports partial failures',()=>{
- const code=String.raw`
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+test('guest expansion script validates layouts and stale plans before growing and reports partial failures', () => {
+  const code = String.raw`
 import importlib.util, io, json, unittest, sys
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -84,5 +84,10 @@ class Checks(unittest.TestCase):
    result=g.perform('expand','current');self.assertFalse(result['changed']);self.assertEqual(run.call_args.args[0],['xfs_growfs','/'])
 unittest.main()
 `;
- const r=spawnSync('python3',['-c',code,fileURLToPath(new URL('../src/agent-assets/guest-storage.py',import.meta.url))],{encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);
+  const r = spawnSync(
+    'python3',
+    ['-c', code, fileURLToPath(new URL('../src/agent-assets/guest-storage.py', import.meta.url))],
+    { encoding: 'utf8' },
+  );
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 });
