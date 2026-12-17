@@ -19,7 +19,7 @@
 
 i-Clusters is a self-hosted interface for managing Proxmox VE environments, virtual machines, LXC containers, Docker and TrueNAS. It brings inventory, monitoring, supported infrastructure actions, backups, SSH terminals and SFTP into one responsive interface.
 
-**i-Clusters 1.0.1 is the current source version** under the [Apache License 2.0](LICENSE). A [documented live installation](docs/audits/2026-11-05-live-interface-and-commercial-review.md#live-coverage) shows the dashboard, VM and container inventory, storage, backup reports and monitoring in use.
+**i-Clusters 1.0.2 is the current source version** under the [Apache License 2.0](LICENSE). A [documented live installation](docs/audits/2026-11-05-live-interface-and-commercial-review.md#live-coverage) shows the dashboard, VM and container inventory, storage, backup reports and monitoring in use.
 
 **Historical checks for 1.0.0.** On 14 November 2026, revision `5f83343` passed the API and web tests, desktop and mobile browser checks, HTTPS deployment startup, Docker worker recovery, encrypted controller recovery and runtime image scans. See the [recorded results](https://github.com/theadekola/i-clusters/actions/runs/43582273325) and [v1.0.0 release notes](docs/releases/v1.0.0.md).
 

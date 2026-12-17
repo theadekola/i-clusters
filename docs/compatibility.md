@@ -1,6 +1,6 @@
 # Compatibility and deployment scope
 
-Scope of the 1.0.1 source tree. Record the installed revision alongside the version when reporting results.
+Scope of the 1.0.2 source tree. Record the installed revision alongside the version when reporting results.
 
 | Component | Supported workflows and release checks | What to check on your installation |
 | --- | --- | --- |
