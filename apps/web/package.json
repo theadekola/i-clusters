@@ -2,6 +2,9 @@
   "name": "@iclusters/web",
   "private": true,
   "version": "1.0.1",
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "scripts": {
     "i18n:extract": "node scripts/i18n-catalog.mjs",

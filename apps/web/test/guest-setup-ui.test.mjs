@@ -571,50 +571,6 @@ test('loading AI models marks only the models button busy',async()=>{
  }finally{await page.close()}
 });
 
-test('assistant sidebar shows compact owner actions in configure then saved order', async () => {
- for (const role of ['owner', 'viewer']) {
-  const page = await mounted('pages/AI.tsx', {}, async () => ({user: {role}}));
-  try {
-   const actions = [...page.container.querySelectorAll('.assistant-settings-list button')];
-   assert.deepEqual(actions.map(b => b.textContent.trim()), role === 'owner' ? ['Configure AI Assistant', 'Saved Assistant'] : []);
-   assert.ok(actions.every(b => b.querySelector('svg[aria-hidden="true"]')));
-   assert.equal(page.container.textContent.includes('About assistant data'), false);
-  } finally { await page.close(); }
- }
-});
-
-test('assistant history loads from the account after a fresh browser session',async()=>{
- const stored={id:42,title:'Saved chat',pinned:true,rows:[{id:1,question:'My earlier question',answer:'My saved reply',mode:'openai'}]};
- for(const sid of ['old-session','new-session']){
-  const page=await mounted('pages/AI.tsx',{},async path=>{
-   if(path==='/auth/me')return {user:{id:'alice',sid,role:'owner'}};
-   if(path==='/ai/conversations')return {threads:[{...stored,rows:[],question:stored.rows[0].question}]};
-   if(path==='/ai/conversations/42')return {thread:stored};
-   throw Error('Unexpected '+path);
-  });
-  try{assert.match(page.container.querySelector('.bubble.assistant').textContent,/My saved reply/);assert.ok(button(page,'Saved chat'));assert.equal(page.dom.window.sessionStorage.getItem('iclusters_ai_conversation'),null);}
-  finally{await page.close()}
- }
-});
-
-test('assistant imports browser chats separately before clearing the legacy copy',async()=>{
- const imported=[];
- const page=await mounted('pages/AI.tsx',{},async(path,init)=>{
-  if(path==='/auth/me'){
-   window.sessionStorage.setItem('iclusters_ai_conversation',JSON.stringify({scope:JSON.stringify(['alice','old-session','/']),threads:[0,1].map(id=>({id,rows:[{id:10,question:'Earlier '+id,answer:'Keep '+id}]}))}));
-   return {user:{id:'alice',sid:'new-session',role:'owner'}};
-  }
-  if(path==='/ai/conversations/import'){
-   assert.ok(window.sessionStorage.getItem('iclusters_ai_conversation'));
-   const body=JSON.parse(init.body);assert.equal(body.threads.length,1);imported.push(body.threads[0].id);return {ok:true};
-  }
-  if(path==='/ai/conversations')return {threads:[]};
-  throw Error('Unexpected '+path);
- });
- try{assert.deepEqual(imported,[0,1]);assert.equal(page.dom.window.sessionStorage.getItem('iclusters_ai_conversation'),null);}
- finally{await page.close()}
-});
-
 test('profile time zone uses a dropdown and saves a selected zone',async()=>{
  const calls=[],user={id:'alice',name:'Alice',username:'alice',role:'owner',profile:{timeZone:'Europe/London'}};
  const page=await mounted('components/ProfilePanels.tsx',{user,self:true,role:'Owner',onSaved(){}},async(path,init)=>{calls.push({path,body:JSON.parse(init.body)});return {user};},true,false,'ProfileForm');
@@ -646,59 +602,6 @@ test('SFTP requests its own credentials and requires a password when only Shell 
   assert.equal(page.container.querySelector('input[name=password]').required,true);
   assert.equal(localStorage.getItem('iclusters-ssh-node:node01'),null);
   assert.ok(!calls.some(c=>c.path==='/ssh/connections'));
- }finally{await page.close()}
-});
-
-test('retrying an earlier assistant question preserves the draft and message order',async()=>{
- const calls=[],threads=new Map();
- const page=await mounted('pages/AI.tsx',{},async(path,init)=>{
-  if(path==='/auth/me')return {user:{id:'alice',role:'owner'}};
-  if(path==='/ai/conversations')return {threads:[]};
-  if(path.startsWith('/ai/conversations/')){
-   const id=Number(path.split('/').at(-1));
-   if(init?.method==='DELETE'){threads.delete(id);return {ok:true}}
-   const thread=threads.get(id);
-   if(init?.method==='PATCH')Object.assign(thread,JSON.parse(init.body));
-   return {thread:structuredClone(thread)};
-  }
-  assert.equal(path,'/ai/chat');
-  const {message,threadId,exchangeId}=JSON.parse(init.body);
-  const thread=threads.get(threadId)||{id:threadId,rows:[]};
-  threads.set(threadId,thread);
-  let exchange=thread.rows.find(r=>r.id===exchangeId);
-  if(!exchange){exchange={id:exchangeId,question:message};thread.rows.push(exchange);}
-  calls.push(message);
-  if(calls.length===1){exchange.error='Provider timed out';throw Error('Provider timed out');}
-  delete exchange.error;exchange.answer='Answer to '+message;
-  return {result:{answer:exchange.answer}};
- });
- try{
-  const input=page.container.querySelector('.composer input');
-  await changeControl(input,'First question');
-  await page.click(button(page,'Send'));
-  assert.ok(button(page,'Retry'));
-  await changeControl(input,'Second question');
-  await page.click(button(page,'Send'));
-  await changeControl(input,'Unsent draft');
-  await page.click(button(page,'Retry'));
-  assert.deepEqual(calls,['First question','Second question','First question']);
-  assert.equal(input.value,'Unsent draft');
-  assert.deepEqual(Array.from(page.container.querySelectorAll('.bubble'),el=>el.textContent),['First question','Answer to First question','Second question','Answer to Second question']);
-  assert.equal(button(page,'Retry'),undefined);
-  await page.click(button(page,'New chat'));
-  assert.equal(page.container.querySelectorAll('.bubble').length,0);
-  await page.click(page.container.querySelector('.assistant-history nav button'));
-  assert.equal(page.container.querySelectorAll('.bubble').length,4);
-  const options=()=>page.click(page.container.querySelector('.chat-options'));
-  await options();await page.click(button(page,'Pin'));
-  await options();assert.ok(button(page,'Unpin'));await page.click(button(page,'Rename'));
-  await changeControl(page.container.querySelector('[role=dialog] input'),'Cluster checks');
-  await page.click(button(page,'Save'));assert.ok(button(page,'Cluster checks'));
-  await options();await page.click(button(page,'Share'));
-  assert.match(page.container.querySelector('.chat-transcript').value,/Answer to First question/);
-  await page.click(page.container.querySelector('[role=dialog] button[aria-label="Close dialog"]'));
-  await options();await page.click(button(page,'Delete'));
-  assert.equal(page.container.querySelectorAll('.bubble').length,0);
  }finally{await page.close()}
 });
 

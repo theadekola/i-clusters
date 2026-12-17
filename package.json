@@ -2,6 +2,9 @@
   "name": "i-clusters",
   "private": true,
   "version": "1.0.1",
+  "engines": {
+    "node": ">=24"
+  },
   "workspaces": [
     "apps/web",
     "apps/api"
