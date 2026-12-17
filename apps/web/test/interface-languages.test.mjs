@@ -3,7 +3,7 @@ import React,{act} from 'react';import {createRoot} from 'react-dom/client';impo
 const web=fileURLToPath(new URL('../',import.meta.url));
 async function fixture(failFrench=false,extra=''){
  const dir=fs.mkdtempSync(path.join(web,'node_modules','locale-test-'));
- const source=`import {useState} from 'react';import {MemoryRouter,Link} from 'react-router-dom';import LanguageSelector from './components/LanguageSelector';import {RawValue,Translated} from './i18n/render';import {SelectionBody,InspectableRow,TableAction} from './components/TableActions';import {Modal} from './components/UI';export * from './i18n/locale';
+ const source=`import {useState} from 'react';import {MemoryRouter,Link} from 'react-router-dom';import LanguageSelector from './components/LanguageSelector';import {RawValue,Translated} from './i18n/render';import NodeAvailability from './components/NodeAvailability';import {SelectionBody,InspectableRow,TableAction} from './components/TableActions';import {Modal} from './components/UI';export * from './i18n/locale';
  export function Fixture(){const [open,setOpen]=useState(false),r={name:'Storage',path:'/data/Settings'},items=[{name:'Network'}];return <MemoryRouter><div className="login-logo"><strong><span>i-</span>Clusters</strong></div><h1>Overview</h1><LanguageSelector compact/><LanguageSelector/><Link to='/'>View All</Link><label>Password<input aria-label='Password' defaultValue='keep my draft'/></label><input type='checkbox' defaultChecked/><select defaultValue='Running'><option>Running</option><option>Stopped</option></select><p>Page {2} of {5}</p><p>{'3 Running'}</p><p>{r.path}</p>{items.map(item=><p key={item.name}>{item.name}</p>)}<textarea placeholder='Password' defaultValue='draft text'/><pre>Delete Settings</pre><table><SelectionBody><InspectableRow onInspect={()=>setOpen(true)}><td><button title={r.name}>{r.name}</button></td>{true&&<RawValue value={<><td><TableAction label='View Details' onClick={()=>setOpen(true)}>View</TableAction></td></>}/>} </InspectableRow></SelectionBody></table><Modal open={open} onClose={()=>setOpen(false)} title='Details'><label>Password<input defaultValue='modal draft'/></label></Modal>${extra}</MemoryRouter>}
  `;
  const result=await build({stdin:{contents:localizeSource(source,path.join(web,'src','LocaleFixture.tsx')).code,resolveDir:path.join(web,'src'),loader:'tsx'},tsconfig:path.join(web,'tsconfig.json'),bundle:true,format:'esm',platform:'node',packages:'external',jsx:'automatic',jsxImportSource:'@iclusters/i18n',write:false,plugins:[{name:'locale-source',setup(b){b.onLoad({filter:/\/src\/.*\.tsx?$/},args=>{const contents=fs.readFileSync(args.path,'utf8'),transformed=localizeSource(contents,args.path);return transformed?{contents:transformed.code,loader:args.path.endsWith('.tsx')?'tsx':'ts'}:undefined});if(failFrench)b.onLoad({filter:/\/i18n\/packs\/fr\.json$/},()=>({contents:"throw Error('Missing language chunk');export default {};",loader:'js'}))}}]});
@@ -24,6 +24,12 @@ test('log viewers translate fixed placeholder messages but keep commands and Doc
   assert.equal(doc.querySelector('.node-command').textContent,'systemctl status iclusters-node-agent --no-pager');
   assert.equal(doc.querySelector('textarea[name=dockerfile]').getAttribute('placeholder'),'FROM nginx:alpine');
   await page.choose('en-GB');assert.equal(doc.querySelector('.task-log').textContent,'Select a task to load its log.');
+ }finally{await page.close()}
+});
+test('multi-line JSX messages use the same catalogue key as the runtime',async()=>{
+ const page=await fixture(false,`<div className="availability"><NodeAvailability data={{nodes:[{name:'pve1',status:'online'},{name:'pve2',status:'offline'}]}}/></div>`);
+ try{const box=page.dom.window.document.querySelector('.availability');await page.choose('fr-FR');
+  assert.match(box.textContent,/^Affichage des rapports disponibles à partir de 1\/2 nœuds en ligne\./);assert.match(box.textContent,/Les lectures réussies restent visibles\.$/);
  }finally{await page.close()}
 });
 test('latest requested language wins and storage synchronization preserves authentication',async()=>{

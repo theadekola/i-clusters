@@ -22,6 +22,8 @@ export function localizeSource(source,id){
    else if(node.arguments[0].getText(ast)==='undefined'||ts.isArrayLiteralExpression(node.arguments[0])&&!node.arguments[0].elements.length)changes.push([node.arguments[0].getStart(ast),node.arguments[0].end,'__localeId()']);
   }
   if(ts.isNewExpression(node)&&node.expression.getText(ast)==='Intl.DateTimeFormat'&&node.arguments?.length===0)changes.push([node.end-1,node.end-1,'__localeId()']);
+  // Whitespace-only literals such as {' '} stay plain text so they never become message placeholders.
+  if(ts.isJsxExpression(node)&&node.expression&&(ts.isStringLiteral(node.expression)||ts.isNoSubstitutionTemplateLiteral(node.expression))&&!node.expression.text.trim())return;
   if(ts.isJsxExpression(node)&&node.expression&&!ts.isJsxAttribute(node.parent)){
    const guarded=output(node.expression,ast),parent=node.parent,tag=ts.isJsxElement(parent)?parent.openingElement.tagName.getText(ast):'',localizable=/^[a-z]/.test(tag)&&!['pre','code','textarea','kbd','samp','script','style','title'].includes(tag);
    if(guarded!==node.expression.getText(ast)){changes.push([node.expression.getStart(ast),node.expression.end,localizable?'__localeValue('+guarded+')':guarded]);return}
