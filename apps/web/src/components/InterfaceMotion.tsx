@@ -1,15 +1,15 @@
 import {useEffect} from 'react';
-import {animate} from 'motion/react';
 
 // Animate only newly opened surfaces, never polling updates or resource rows.
+// Uses the browser's Web Animations API; no inline styles remain afterwards.
 export default function InterfaceMotion(){
  useEffect(()=>{
-  const preference=window.matchMedia('(prefers-reduced-motion: reduce)'),running=new Map<Element,ReturnType<typeof animate>>();
+  const preference=window.matchMedia('(prefers-reduced-motion: reduce)'),running=new Map<Element,Animation>();
   const selector='.modal,.language-options,.profile-dropdown,.header-notification-panel';
   const reveal=(element:Element)=>{
-   if(preference.matches||document.documentElement.dataset.animations==='off'||document.documentElement.dataset.transitions==='off'||running.has(element))return;
-   const control=animate(element as HTMLElement,{opacity:[0,1],y:[6,0],scale:[.985,1]},{duration:.18,ease:[.22,1,.36,1]});
-   running.set(element,control);control.then(()=>{if(running.get(element)===control){running.delete(element);(element as HTMLElement).style.transform=''}});
+   if(preference.matches||document.documentElement.dataset.animations==='off'||document.documentElement.dataset.transitions==='off'||running.has(element)||typeof (element as HTMLElement).animate!=='function')return;
+   const control=(element as HTMLElement).animate([{opacity:0,transform:'translateY(6px) scale(.985)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.22,1,.36,1)'});
+   running.set(element,control);control.finished.then(()=>{if(running.get(element)===control)running.delete(element)},()=>{});
   };
   const stop=()=>{for(const [element,control] of running){control.cancel();(element as HTMLElement).style.opacity='';(element as HTMLElement).style.transform=''}running.clear()};
   const changed=()=>{if(preference.matches||document.documentElement.dataset.animations==='off'||document.documentElement.dataset.transitions==='off')stop()};
