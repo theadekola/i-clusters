@@ -8,7 +8,7 @@ Test and save the Proxmox API connection using the existing token, CA and permis
 
 Pair each Proxmox node for Docker guest discovery. The root installer requires qm, pct, Python 3, curl and systemd. Its outbound HTTPS connector discovers running guests without exposing their Docker API ports. The pairing code expires after ten minutes and can be consumed once. Existing connectors remain compatible. Display names are separate from the node hostname used by guest setup.
 
-Choose a discovered Docker host and Connect. Install & Connect remains available for supported guests; missing guest-agent access uses the verified SSH workflow. A required full shutdown/start remains a manual action, followed by Recheck Setup. See docs-guest-agent-install-connect.md.
+Choose a discovered Docker host and Connect. Install & Connect remains available for supported guests; missing guest-agent access uses the verified SSH workflow. A required full shutdown/start remains a manual action, followed by Recheck Setup. See [Guest-agent and Docker Install & Connect](guest-agent-install-connect.md).
 
 ## Docker Host
 

@@ -1,4 +1,16 @@
-export type Status = 'healthy' | 'warning' | 'critical' | 'online' | 'offline' | 'running' | 'stopped' | 'success' | 'failed' | 'active' | 'paused' | 'disabled';
+export type Status =
+  | 'healthy'
+  | 'warning'
+  | 'critical'
+  | 'online'
+  | 'offline'
+  | 'running'
+  | 'stopped'
+  | 'success'
+  | 'failed'
+  | 'active'
+  | 'paused'
+  | 'disabled';
 
 export interface DashboardData {
   stats: Record<string, number | string>;

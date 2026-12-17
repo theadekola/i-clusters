@@ -1,12 +1,15 @@
-import {Terminal} from '@xterm/xterm';
-import {FitAddon} from '@xterm/addon-fit';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
 export function attachNodeTerminal(
-  viewport: HTMLDivElement, url: URL, key: string,
-  connected: () => boolean, failed: (message: string) => void
+  viewport: HTMLDivElement,
+  url: URL,
+  key: string,
+  connected: () => boolean,
+  failed: (message: string) => void,
 ) {
-  const terminal = new Terminal({theme: {background: '#07111d'}, cursorBlink: true, disableStdin: true});
+  const terminal = new Terminal({ theme: { background: '#07111d' }, cursorBlink: true, disableStdin: true });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(viewport);

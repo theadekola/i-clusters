@@ -1,15 +1,15 @@
-import {useEffect, useRef, useState} from 'react';
-import {Maximize, Terminal} from 'lucide-react';
-import {api} from '../api';
-import {clusterApiPath} from '../cluster-context';
-import {exitTerminalFullscreen, fullscreenTerminal} from '../ssh-transfer';
-import {CreationHa} from './GuestCreateFields';
+import { useEffect, useRef, useState } from 'react';
+import { Maximize, Terminal } from 'lucide-react';
+import { api } from '../api';
+import { clusterApiPath } from '../cluster-context';
+import { exitTerminalFullscreen, fullscreenTerminal } from '../ssh-transfer';
+import { CreationHa } from './GuestCreateFields';
 import './guest-console.css';
 
 export type ConsoleCreation = {
   creationReceipt?: string;
   installationReady?: boolean;
-  ha?: {state: string; receipt: string; message: string};
+  ha?: { state: string; receipt: string; message: string };
 };
 export type ConsoleTarget = {
   id: string;
@@ -19,8 +19,8 @@ export type ConsoleTarget = {
   creation?: ConsoleCreation;
 };
 
-export default function ProxmoxConsole({target, active}: {target: ConsoleTarget; active: boolean}) {
-  const {id, node, kind, name, creation} = target;
+export default function ProxmoxConsole({ target, active }: { target: ConsoleTarget; active: boolean }) {
+  const { id, node, kind, name, creation } = target;
   const receipt = creation?.creationReceipt;
   const panel = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -35,7 +35,9 @@ export default function ProxmoxConsole({target, active}: {target: ConsoleTarget;
   useEffect(() => {
     const element = panel.current;
     if (!active) void exitTerminalFullscreen(element).catch(() => {});
-    return () => { void exitTerminalFullscreen(element).catch(() => {}); };
+    return () => {
+      void exitTerminalFullscreen(element).catch(() => {});
+    };
   }, [active]);
 
   useEffect(() => {
@@ -60,8 +62,9 @@ export default function ProxmoxConsole({target, active}: {target: ConsoleTarget;
       if (receipt) {
         setProgress('Creating guest…');
         while (!controller.signal.aborted) {
-          const {state} = await api<{state: 'creating' | 'starting' | 'ha' | 'stopped' | 'running'}>(
-            `/proxmox/creation/${encodeURIComponent(receipt)}/status`, {signal: controller.signal}
+          const { state } = await api<{ state: 'creating' | 'starting' | 'ha' | 'stopped' | 'running' }>(
+            `/proxmox/creation/${encodeURIComponent(receipt)}/status`,
+            { signal: controller.signal },
           );
           if (controller.signal.aborted) return;
           if (state === 'running') break;
@@ -75,8 +78,12 @@ export default function ProxmoxConsole({target, active}: {target: ConsoleTarget;
       setProgress('Connecting to Proxmox…');
       const transport = kind === 'node' ? await import('./proxmox-node-terminal') : await import('@novnc/novnc');
       if (controller.signal.aborted) return;
-      const path = `/proxmox/console/${kind}/${encodeURIComponent(node)}` + (kind === 'node' ? '' : '/' + encodeURIComponent(id));
-      const {key, password} = await api<{key: string; password?: string}>(path, {method: 'POST', signal: controller.signal});
+      const path =
+        `/proxmox/console/${kind}/${encodeURIComponent(node)}` + (kind === 'node' ? '' : '/' + encodeURIComponent(id));
+      const { key, password } = await api<{ key: string; password?: string }>(path, {
+        method: 'POST',
+        signal: controller.signal,
+      });
       if (controller.signal.aborted || !viewport.current) return;
       const url = new URL(clusterApiPath('/proxmox/console/socket'), window.location.origin);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -84,11 +91,18 @@ export default function ProxmoxConsole({target, active}: {target: ConsoleTarget;
         dispose = transport.attachNodeTerminal(viewport.current, url, key, markConnected, closeWithError);
       } else {
         if (!password) throw new Error('Proxmox returned an invalid console ticket.');
-        const rfb = new transport.default(viewport.current, url.toString(), {wsProtocols: ['binary', key], credentials: {password}});
+        const rfb = new transport.default(viewport.current, url.toString(), {
+          wsProtocols: ['binary', key],
+          credentials: { password },
+        });
         rfb.scaleViewport = true;
-        rfb.addEventListener('connect', () => { if (markConnected()) rfb.focus(); });
+        rfb.addEventListener('connect', () => {
+          if (markConnected()) rfb.focus();
+        });
         rfb.addEventListener('disconnect', () => closeWithError('The Proxmox console disconnected.'));
-        rfb.addEventListener('securityfailure', () => closeWithError('Proxmox rejected the guest console ticket. Reconnect to request a new one.'));
+        rfb.addEventListener('securityfailure', () =>
+          closeWithError('Proxmox rejected the guest console ticket. Reconnect to request a new one.'),
+        );
         dispose = () => rfb.disconnect();
       }
       timeout = window.setTimeout(() => {
@@ -105,25 +119,57 @@ export default function ProxmoxConsole({target, active}: {target: ConsoleTarget;
     };
   }, [kind, node, id, receipt, attempt]);
 
-  return <div ref={panel} className="guest-console">
-    <div className="shell-session-toolbar guest-console-status">
-      <div className="shell-session-heading">
-        <Terminal size={19} aria-hidden="true"/>
-        <div><strong>{name}</strong><small>{kind === 'node' ? 'Proxmox Node' : `${kind === 'qemu' ? 'VM' : 'CT'} ${id} · ${node}`}</small></div>
+  return (
+    <div ref={panel} className="guest-console">
+      <div className="shell-session-toolbar guest-console-status">
+        <div className="shell-session-heading">
+          <Terminal size={19} aria-hidden="true" />
+          <div>
+            <strong>{name}</strong>
+            <small>{kind === 'node' ? 'Proxmox Node' : `${kind === 'qemu' ? 'VM' : 'CT'} ${id} · ${node}`}</small>
+          </div>
+        </div>
+        <div className="header-actions">
+          {!error && <span role="status">{connected ? 'Connected' : progress}</span>}
+          {error && (
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => {
+                setError('');
+                setAttempt(value => value + 1);
+              }}
+            >
+              Reconnect
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Fullscreen terminal"
+            title="Fullscreen terminal"
+            onClick={() => {
+              void fullscreenTerminal(panel.current);
+            }}
+          >
+            <Maximize size={19} />
+          </button>
+        </div>
       </div>
-      <div className="header-actions">
-        {!error && <span role="status">{connected ? 'Connected' : progress}</span>}
-        {error && <button type="button" className="btn secondary" onClick={() => {
-          setError('');
-          setAttempt(value => value + 1);
-        }}>Reconnect</button>}
-        <button type="button" className="icon-btn" aria-label="Fullscreen terminal" title="Fullscreen terminal"
-          onClick={() => { void fullscreenTerminal(panel.current); }}><Maximize size={19}/></button>
-      </div>
+      {error && (
+        <p className="login-error guest-console-error" role="alert">
+          {error}
+        </p>
+      )}
+      {configuration?.ha && <CreationHa created={configuration} onUpdate={setConfiguration} />}
+      {configuration?.installationReady && (
+        <small className="muted">After installation, eject the ISO or set disk-first boot in Proxmox.</small>
+      )}
+      <div
+        className="guest-console-display"
+        ref={viewport}
+        aria-label={kind === 'node' ? 'Proxmox node terminal' : 'Proxmox guest display'}
+      />
     </div>
-    {error && <p className="login-error guest-console-error" role="alert">{error}</p>}
-    {configuration?.ha && <CreationHa created={configuration} onUpdate={setConfiguration}/>}
-    {configuration?.installationReady && <small className="muted">After installation, eject the ISO or set disk-first boot in Proxmox.</small>}
-    <div className="guest-console-display" ref={viewport} aria-label={kind === 'node' ? 'Proxmox node terminal' : 'Proxmox guest display'}/>
-  </div>;
+  );
 }

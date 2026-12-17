@@ -20,7 +20,12 @@ export default defineConfig({
   // Keep the JSX runtime and application on the same live locale store.
   configResolved(config){config.optimizeDeps.include=(config.optimizeDeps.include||[]).filter(id=>!id.startsWith('@iclusters/i18n/'))}
  },react({jsxImportSource:'@iclusters/i18n'})],
- build:{rollupOptions:{output:{manualChunks(id){if(id.endsWith('/bundled-icon-images.ts'))return 'system-icons';}}}},
+ // Framework code changes far less often than the app, so separate chunks stay cached across releases.
+ build:{rollupOptions:{output:{manualChunks(id){
+  if(id.endsWith('/bundled-icon-images.ts'))return 'system-icons';
+  if(/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id))return 'react-vendor';
+  if(/[\\/]node_modules[\\/](react-router|react-router-dom)[\\/]/.test(id))return 'router-vendor';
+ }}}},
  server:{proxy:{
   '^/api/(?:cluster-profiles/[^/]+/api/)?proxmox/console/':{target:apiTarget,ws:true},
   '/api':{target:apiTarget,changeOrigin:true}
