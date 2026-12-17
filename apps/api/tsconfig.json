@@ -1,0 +1,19 @@
+{
+  "//": "Type-checks the API's JavaScript. Files starting with // @ts-nocheck still have known type errors: fix one and remove that line. New files are checked automatically.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": false,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/**/*.js"
+  ]
+}
