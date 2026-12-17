@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "typecheck": "tsc -p tsconfig.json",
     "dev": "node --watch src/server.js",
     "build": "node scripts/write-build-info.mjs",
     "start": "node src/server.js"
@@ -30,5 +31,9 @@
   "author": "The Adekola Team",
   "company": "The Adekola Team",
   "license": "Apache-2.0",
-  "homepage": "https://www.i-clusters.com"
+  "homepage": "https://www.i-clusters.com",
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
 }

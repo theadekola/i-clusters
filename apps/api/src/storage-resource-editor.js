@@ -1,3 +1,4 @@
+// @ts-nocheck -- known type errors; remove this line once the file type-checks.
 import {configuredVolumeSize} from './proxmox-volume.js';
 import crypto from 'node:crypto';
 import {pve} from './connectors.js';

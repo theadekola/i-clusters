@@ -1,3 +1,4 @@
+// @ts-nocheck -- known type errors; remove this line once the file type-checks.
 import {agentContext,agentHosts,agentNodes} from './node-agents.js';
 import {dockerSnapshot} from './connectors.js';
 
