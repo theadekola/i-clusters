@@ -30,4 +30,4 @@ Use the [repository issue tracker](https://github.com/theadekola/i-clusters/issu
 
 ## Release and support
 
-Version 1.0.0 is distributed as a source release. The [release notes](docs/releases/v1.0.0.md) link to the automated verification results. Paid hosting, support response times and recovery commitments depend on the operator’s service agreement.
+Version 1.0.2 is distributed as a source release. The [release notes](docs/releases/v1.0.2.md) link to the automated verification results. Paid hosting, support response times and recovery commitments depend on the operator’s service agreement.
