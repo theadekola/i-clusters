@@ -3,6 +3,8 @@ import {translate,useLocale,template} from './locale';
 import {isValueElement} from './element-type';
 export {isValueElement,nativeChildren,nativeTag} from './element-type';
 const Verbatim=createContext(false);
+// Translates one fixed message even inside verbatim blocks such as <pre> log viewers.
+export function Translated({text}:{text:string}){return translate(text,useLocale())}
 export function RawValue({value}:{value:ReactNode}){return value}
 RawValue.localeValue=true;
 export const raw=(value:ReactNode)=>React.createElement(RawValue,{value});

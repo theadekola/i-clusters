@@ -1,3 +1,4 @@
+import {Translated} from '../i18n/render';
 import {PageFilter} from '../components/WorkspaceSearch';
 import {Link} from 'react-router-dom';
 import {LayoutSwitch,ProxmoxResourceCard,storagePercent} from '../components/ProxmoxResourceCard';
@@ -86,4 +87,4 @@ export function NodeDetailsDialog({node,data,tasks,network,hours,role,refresh,in
  {!!details?.errors?.length&&<details className="pve-errors"><summary>Some node details are unavailable</summary><ul>{details.errors.map((e:string)=><li key={e}>{e}</li>)}</ul></details>}</Card>
  </Modal>;
 }
-function NodeLogs({node}:{node:string}){const {data,error,loading,refresh}=useApi<any>(`/proxmox/node/${encodeURIComponent(node)}/logs`,null);return <><RefreshButton indicator className="btn secondary" onClick={refresh}>Refresh Logs</RefreshButton>{error?<p role="alert" className="login-error">{error}. Proxmox requires Sys.Syslog permission to read system logs.</p>:<pre className="live-output">{loading&&!data?<ReportLoading/>:(data?.logs||[]).map((l:any)=>l.t).join('\n')||'No log lines returned.'}</pre>}</>;}
+function NodeLogs({node}:{node:string}){const {data,error,loading,refresh}=useApi<any>(`/proxmox/node/${encodeURIComponent(node)}/logs`,null);return <><RefreshButton indicator className="btn secondary" onClick={refresh}>Refresh Logs</RefreshButton>{error?<p role="alert" className="login-error">{error}. Proxmox requires Sys.Syslog permission to read system logs.</p>:<pre className="live-output">{loading&&!data?<ReportLoading/>:(data?.logs||[]).map((l:any)=>l.t).join('\n')||<Translated text="No log lines returned."/>}</pre>}</>;}
