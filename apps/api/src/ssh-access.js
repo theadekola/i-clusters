@@ -93,13 +93,17 @@ let explainUnavailable = explainSSHUnavailable;
 export function setSSHUnavailableExplainer(fn) {
   explainUnavailable = fn || explainSSHUnavailable;
 }
-export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHostKey) {
+export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHostKey, managed = false) {
   const mode = input.mode === 'sftp' ? 'sftp' : 'shell';
   let retained;
   const useKey = input.privateKey !== undefined;
   if (
     useKey &&
-    (input.mode !== 'shell' || input.saved || input.useSavedPassword || input.save || input.password !== undefined)
+    ((input.mode !== 'shell' && !(managed && mode === 'sftp')) ||
+      input.saved ||
+      input.useSavedPassword ||
+      input.save ||
+      input.password !== undefined)
   )
     throw failure('SSH keys can only be used for an unsaved Shell login.');
 
@@ -173,9 +177,8 @@ export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHo
     return result;
   }
   const client = new Client();
-  const authentication = shell
-    ? sshAuthentication(client, { username: input.username, password: input.password, key })
-    : null;
+  const authentication =
+    shell || key ? sshAuthentication(client, { username: input.username, password: input.password, key }) : null;
   const authenticationError = () => {
     const message =
       sshAuthenticationMessages[authentication?.reason()] ||
@@ -634,4 +637,13 @@ export function closeSessionAccess(user, sessionId) {
       endSession(s);
     }
   for (const [id, g] of grants) if (g.user === user && (!sessionId || g.sessionId === sessionId)) grants.delete(id);
+}
+
+export async function closeTargetSessions(user, target) {
+  for (const [id, s] of sessions)
+    if (s.user === user && s.target === target) {
+      sessions.delete(id);
+      endSession(s);
+    }
+  if (brokerEnabled()) await brokerCall('revoke-target', user, undefined, { target });
 }
