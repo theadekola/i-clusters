@@ -1,5 +1,5 @@
 :root[data-appearance="custom"] body{font-family:var(--app-font-family)}
-:root[data-background="solid"] body{background:#07111e}
+:root[data-background="solid"] body{background:var(--app-theme-base,#07111e)}
 :root[data-background="gradient"] body{background:radial-gradient(circle at 70% -10%,#14233a 0,#07111e 35%,#050d18 100%)}
 :root[data-appearance="custom"] .content .card{border-radius:var(--app-radius)!important}
 :root[data-appearance="custom"] :is(.btn,input:not([type="checkbox"]):not([type="range"]),select,textarea){border-radius:var(--app-radius)}
@@ -106,3 +106,6 @@
 :root[data-preset="midnight-cyan"] :is(button,a,input,select,textarea,[tabindex]):focus-visible {
   outline-color: var(--theme-icon);
 }
+/* Solid backgrounds use the plain theme colour in both modes, overriding preset gradients. */
+:root[data-preset][data-theme="dark"][data-background="solid"] body{background:var(--app-theme-base,#07111e)}
+:root[data-theme="light"][data-background="solid"] body,:root[data-preset][data-theme="light"][data-background="solid"] body{background:var(--theme-raised)}

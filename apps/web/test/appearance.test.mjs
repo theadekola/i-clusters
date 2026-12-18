@@ -171,6 +171,8 @@ test('complete theme presets persist and apply backgrounds while preserving ligh
       assert.equal(document.documentElement.dataset.theme, 'light');
       assert.equal(document.documentElement.style.getPropertyValue('--app-theme-background'), preset.background);
       assert.equal(document.documentElement.style.getPropertyValue('--app-theme-surface'), preset.surface);
+      assert.match(preset.base, /^#[0-9a-f]{6}$/);
+      assert.equal(document.documentElement.style.getPropertyValue('--app-theme-base'), preset.base);
     }
     assert.equal(appearance.normalizeAppearance({ preset: 'url(evil)' }).preset, 'midnight-cyan');
   } finally {
@@ -219,4 +221,22 @@ test('retired palette defaults migrate while custom accents and other presets su
   assert.equal(migrated.theme, 'light');
   assert.equal(appearance.normalizeAppearance({ preset: 'ocean', accent: '#008811' }).accent, '#008811');
   assert.equal(appearance.normalizeAppearance({ preset: 'forest' }).preset, 'forest');
+});
+
+test('solid theme colour is the default background and settings saved before 1.0.3 move to it once', () => {
+  assert.equal(appearance.appearanceDefaults.background, 'solid');
+  assert.equal(appearance.normalizeAppearance({}).background, 'solid');
+  assert.equal(appearance.normalizeAppearance({ background: 'gradient' }).background, 'solid');
+  const chosen = appearance.normalizeAppearance({ ...appearance.appearanceDefaults, background: 'gradient' });
+  assert.equal(chosen.background, 'gradient');
+  assert.equal(appearance.normalizeAppearance(JSON.parse(JSON.stringify(chosen))).background, 'gradient');
+  const css = fs.readFileSync(new URL('../src/appearance.css', import.meta.url), 'utf8');
+  assert.match(
+    css,
+    /:root\[data-preset\]\[data-theme="dark"\]\[data-background="solid"\] body\{background:var\(--app-theme-base/,
+  );
+  assert.match(
+    css,
+    /:root\[data-preset\]\[data-theme="light"\]\[data-background="solid"\] body\{background:var\(--theme-raised\)\}/,
+  );
 });
