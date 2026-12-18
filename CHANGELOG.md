@@ -12,6 +12,10 @@ See the [release notes](docs/releases/v1.0.1.md).
 
 ## Changes on main
 
+- In light mode, every section and tile has a grey edge and a soft smoke shadow so it stands out from the page.
+
+- Explain why an SSH or shell connection cannot be reached: SSH not running, a firewall dropping the connection, no route, an address inside the controller’s own Docker network, or a port with no SSH server, each with the fix and the Proxmox console as a fallback. Pages use the plain dark or light theme colour as their background by default. An unreachable controller now reports “Cannot connect to i-Clusters. Check the connection and retry.” instead of the browser’s “Failed to fetch”, and connection messages are corrected in French, Spanish, German and Portuguese.
+
 - Open every sign-in and Settings → About quick link in a new browser tab. Keep commands, Dockerfile text and configuration values verbatim in every language, translate log-viewer placeholders, and translate multi-line messages as whole sentences. Remove the unreachable assistant page and the `motion` dependency, split framework chunks for better caching, patch `semver` and `vite`, declare Node.js 24, type-check the API and run every database-backed test in CI, keep the web image on the nginx stable branch, move root-level guides into `docs/`, and format sources with Prettier.
 
 - Install the controller in a dedicated, unprivileged Debian 12 or 13 LXC container on Proxmox VE. See the [CT preparation and installation guide](docs/debian-lxc-install.md).

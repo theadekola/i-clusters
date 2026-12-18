@@ -2603,3 +2603,80 @@ test('the updater confirms a single disconnect and keeps unrelated sessions prot
     await page.close();
   }
 });
+
+test('owner key manager confirms a fingerprint, verifies manual setup and rotates without exporting credentials', async () => {
+  const target = 'lxc:node01:250',
+    calls = [];
+  let keys = [];
+  const page = await mounted(
+    'components/ManagedKeys.tsx',
+    { initial: target, onBusy: () => {} },
+    async (path, options = {}) => {
+      if (path === '/proxmox') return { lxc: [{ name: 'DNS', node: 'node01', vmid: 250 }] };
+      if (path === '/ssh/fingerprint') return { host: '192.0.2.10', fingerprint: 'SHA256:fixture' };
+      if (path === '/ssh/keys' && !options.body) return { keys };
+      assert.equal(path, '/ssh/keys');
+      const body = JSON.parse(options.body);
+      calls.push(body.action);
+      assert.equal(body.target, target);
+      assert.equal(body.password, undefined);
+      assert.equal(body.privateKey, undefined);
+      if (body.action === 'prepare') {
+        assert.equal(body.fingerprint, 'SHA256:fixture');
+        keys = [
+          { ...body, createdAt: Date.now(), revision: 'a', publicKey: 'ssh-ed25519 test-public', status: 'pending' },
+        ];
+      }
+      if (body.action === 'verify') keys = [{ ...keys[0], status: 'active' }];
+      if (body.action === 'rotate') keys = [{ ...keys[0], revision: 'b' }];
+      if (body.action === 'revoke') {
+        assert.equal(body.revision, 'b');
+        keys = [];
+      }
+      return {};
+    },
+  );
+  try {
+    const click = name =>
+      page.click([...page.container.querySelectorAll('button')].find(el => el.textContent === name));
+    await click('Check host key');
+    assert.match(page.container.textContent, /SHA256:fixture/);
+    await click('Confirm and generate key');
+    assert.match(page.container.textContent, /test-public/);
+    await click('Verify installed key');
+    await click('Rotate key');
+    await click('Revoke key');
+    assert.deepEqual(calls, ['prepare', 'verify', 'rotate', 'revoke']);
+    assert.doesNotMatch(page.container.textContent, /test-public/);
+  } finally {
+    await page.close();
+  }
+});
+
+test('managed shell and SFTP reconnect with a revision and no browser credentials', async () => {
+  for (const mode of ['shell', 'sftp']) {
+    const target = 'lxc:pve:210',
+      host = '192.0.2.21',
+      requests = [];
+    const page = await mounted('pages/Shell.tsx', { mode }, async (path, options) => {
+      if (path === '/auth/me') return { user: { role: 'owner' } };
+      if (path === '/proxmox') return { vms: [], lxc: [{ id: '210', name: 'ct', node: 'pve', status: 'running' }] };
+      if (path === '/ssh/connections?mode=' + mode)
+        return { [target]: { host, port: 22, username: 'guest', managed: true, revision: 'rev' } };
+      if (path === '/proxmox/lxc/pve/210/details?view=ssh') return { host, runtime: true };
+      if (path === '/ssh/connect') {
+        requests.push(JSON.parse(options.body));
+        throw Error('offline');
+      }
+      if (path === '/ssh/fingerprint') return { fingerprint: 'SHA256:fixture' };
+      assert.fail('Unexpected lookup: ' + path);
+    });
+    try {
+      await page.click(page.container.querySelector('[aria-label="Connect to ct"]'));
+      assert.deepEqual(requests, [{ managed: true, revision: 'rev', mode, target }]);
+      assert.match(page.container.querySelector('[role=dialog]').textContent, /SSH Key Manager/);
+    } finally {
+      await page.close();
+    }
+  }
+});

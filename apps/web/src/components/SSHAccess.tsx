@@ -144,7 +144,7 @@ export function SSHLogin({
     useKey = allowKey && authMethod === 'key';
   const secure = window.location.protocol === 'https:';
   const saved = connection || {};
-  const [saveConnection, setSaveConnection] = useState(!!saved.host),
+  const [saveConnection, setSaveConnection] = useState(!!saved.host && !saved.managed),
     [forgotten, setForgotten] = useState(false);
   const [address, setAddress] = useState(preferHost ? host : saved.host || host),
     [port, setPort] = useState(String(saved.port || 22)),
@@ -469,7 +469,8 @@ export function SSHLogin({
           </p>
         </>
       ) : (
-        !action && (
+        !action &&
+        !saved.managed && (
           <label className="ssh-save">
             <input
               name="save"

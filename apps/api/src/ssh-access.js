@@ -16,6 +16,7 @@ import { StringDecoder } from 'node:string_decoder';
 import path from 'node:path';
 
 import { Client } from 'ssh2';
+import { explainSSHUnavailable } from './ssh-reachability.js';
 import crypto from 'node:crypto';
 import { savedSSH, publicSavedSSH, deleteSavedSSH, saveSSH, purgeSavedSSH } from './ssh-credentials.js';
 export { savedSSH, publicSavedSSH, deleteSavedSSH } from './ssh-credentials.js';
@@ -88,13 +89,21 @@ export async function verifyApprovalPrivilege(client, password) {
   if ((await probe("/usr/bin/sudo -k -S -p '' -- /usr/bin/id -u", password + '\n')) !== '0')
     throw failure('Protected actions require root or verified sudo access on this target', 403);
 }
-export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHostKey) {
+let explainUnavailable = explainSSHUnavailable;
+export function setSSHUnavailableExplainer(fn) {
+  explainUnavailable = fn || explainSSHUnavailable;
+}
+export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHostKey, managed = false) {
   const mode = input.mode === 'sftp' ? 'sftp' : 'shell';
   let retained;
   const useKey = input.privateKey !== undefined;
   if (
     useKey &&
-    (input.mode !== 'shell' || input.saved || input.useSavedPassword || input.save || input.password !== undefined)
+    ((input.mode !== 'shell' && !(managed && mode === 'sftp')) ||
+      input.saved ||
+      input.useSavedPassword ||
+      input.save ||
+      input.password !== undefined)
   )
     throw failure('SSH keys can only be used for an unsaved Shell login.');
 
@@ -168,9 +177,8 @@ export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHo
     return result;
   }
   const client = new Client();
-  const authentication = shell
-    ? sshAuthentication(client, { username: input.username, password: input.password, key })
-    : null;
+  const authentication =
+    shell || key ? sshAuthentication(client, { username: input.username, password: input.password, key }) : null;
   const authenticationError = () => {
     const message =
       sshAuthenticationMessages[authentication?.reason()] ||
@@ -190,10 +198,13 @@ export async function connectSSH(input, user, sessionId, verifyKey = verifySSHHo
         );
         return;
       }
-      const unavailable = Object.assign(failure('SSH connection failed: ' + error.message, 422), {
-        code: 'ssh_connection_unavailable',
-      });
-      reject(error.level === 'client-authentication' ? authenticationError() : unavailable);
+      if (error.level === 'client-authentication') return reject(authenticationError());
+      const unavailable = message =>
+        Object.assign(failure(message, 422), { code: 'ssh_connection_unavailable', cause: error.message });
+      // A bare "Timed out while waiting for handshake" hides the real cause; probe the port once to explain it.
+      explainUnavailable(input.host, port)
+        .then(explanation => reject(unavailable(explanation || 'SSH connection failed: ' + error.message)))
+        .catch(() => reject(unavailable('SSH connection failed: ' + error.message)));
     });
     client.connect({
       host: input.host,
@@ -626,4 +637,13 @@ export function closeSessionAccess(user, sessionId) {
       endSession(s);
     }
   for (const [id, g] of grants) if (g.user === user && (!sessionId || g.sessionId === sessionId)) grants.delete(id);
+}
+
+export async function closeTargetSessions(user, target) {
+  for (const [id, s] of sessions)
+    if (s.user === user && s.target === target) {
+      sessions.delete(id);
+      endSession(s);
+    }
+  if (brokerEnabled()) await brokerCall('revoke-target', user, undefined, { target });
 }
