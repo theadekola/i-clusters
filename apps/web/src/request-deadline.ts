@@ -13,6 +13,7 @@ export async function waitForRequest<T>(work: Promise<T>, signal?: AbortSignal |
     signal.removeEventListener('abort', cancel);
   }
 }
+export const connectionFailure = 'Cannot connect to i-Clusters. Check the connection and retry.';
 export async function requestWithDeadline<T>(
   url: string,
   options: RequestInit,
@@ -49,36 +50,43 @@ export async function requestWithDeadline<T>(
   try {
     return await Promise.race([
       aborted,
-      fetch(url, { ...options, signal: controller.signal }).then(response => {
-        if (streaming && response.ok && response.body) {
-          const reader = response.body.getReader();
-          keepCancellation = true;
-          const body = new ReadableStream<Uint8Array>({
-            async pull(stream) {
-              try {
-                const result = await reader.read();
-                if (result.done) {
+      fetch(url, { ...options, signal: controller.signal })
+        .catch(error => {
+          // Browsers report an unreachable server as a bare TypeError ("Failed to fetch", "Load failed").
+          if (error instanceof TypeError && !controller.signal.aborted)
+            throw Object.assign(new TypeError(connectionFailure), { cause: error });
+          throw error;
+        })
+        .then(response => {
+          if (streaming && response.ok && response.body) {
+            const reader = response.body.getReader();
+            keepCancellation = true;
+            const body = new ReadableStream<Uint8Array>({
+              async pull(stream) {
+                try {
+                  const result = await reader.read();
+                  if (result.done) {
+                    release();
+                    stream.close();
+                  } else stream.enqueue(result.value);
+                } catch (error) {
                   release();
-                  stream.close();
-                } else stream.enqueue(result.value);
-              } catch (error) {
+                  stream.error(error);
+                }
+              },
+              async cancel(reason) {
                 release();
-                stream.error(error);
-              }
-            },
-            async cancel(reason) {
-              release();
-              await reader.cancel(reason);
-            },
-          });
-          response = new Response(body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers,
-          });
-        }
-        return consume(response);
-      }),
+                await reader.cancel(reason);
+              },
+            });
+            response = new Response(body, {
+              status: response.status,
+              statusText: response.statusText,
+              headers: response.headers,
+            });
+          }
+          return consume(response);
+        }),
     ]);
   } finally {
     clearTimeout(timer);

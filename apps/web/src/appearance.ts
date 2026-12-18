@@ -2,6 +2,7 @@ import './brand-storage';
 export const themePresets = [
   {
     id: 'midnight-cyan',
+    base: '#041829',
     name: 'Midnight Cyan',
     detail: 'Midnight navy with royal blue controls and cyan highlights',
     accent: '#075bd8',
@@ -10,6 +11,7 @@ export const themePresets = [
   },
   {
     id: 'warm',
+    base: '#101915',
     name: 'Warm Light',
     detail: 'Ivory surfaces and warm copper accents',
     accent: '#B16E47',
@@ -18,6 +20,7 @@ export const themePresets = [
   },
   {
     id: 'aurora',
+    base: '#07181d',
     name: 'Aurora',
     detail: 'Northern lights in teal and violet',
     accent: '#0d9488',
@@ -27,6 +30,7 @@ export const themePresets = [
   },
   {
     id: 'forest',
+    base: '#0b1a15',
     name: 'Forest',
     detail: 'Rich evergreen and soft emerald',
     accent: '#15803d',
@@ -35,6 +39,7 @@ export const themePresets = [
   },
   {
     id: 'sunset',
+    base: '#201528',
     name: 'Sunset',
     detail: 'Warm amber over a plum horizon',
     accent: '#c2410c',
@@ -43,6 +48,7 @@ export const themePresets = [
   },
   {
     id: 'violet',
+    base: '#161227',
     name: 'Violet',
     detail: 'Soft indigo and midnight purple',
     accent: '#7c3aed',
@@ -51,6 +57,7 @@ export const themePresets = [
   },
   {
     id: 'slate',
+    base: '#131924',
     name: 'Slate',
     detail: 'Quiet charcoal and silver blue',
     accent: '#475569',
@@ -68,7 +75,8 @@ export const appearanceDefaults = {
   accentIntensity: 100,
   fontFamily: 'system',
   borderRadius: 12,
-  background: 'gradient',
+  background: 'solid' as 'solid' | 'gradient',
+  backgroundSchema: 2,
   reduceMotion: false,
   smoothTransitions: true,
   sectionLabels: true,
@@ -103,7 +111,9 @@ export function normalizeAppearance(value: any): AppearanceSettings {
       typeof v.borderRadius === 'number' && Number.isFinite(v.borderRadius)
         ? Math.max(0, Math.min(24, Math.round(v.borderRadius)))
         : 12,
-    background: v.background === 'solid' ? 'solid' : 'gradient',
+    // Solid became the default in 1.0.3; settings saved before then only stored the old default.
+    background: v.backgroundSchema === 2 && v.background === 'gradient' ? 'gradient' : 'solid',
+    backgroundSchema: 2,
     reduceMotion: v.reduceMotion === true,
     smoothTransitions: v.smoothTransitions !== false,
     sectionLabels: v.sectionLabels !== false,
@@ -191,6 +201,7 @@ export function applyAppearance() {
   root.dataset.preset = a.preset;
   root.style.setProperty('--app-theme-background', preset.background);
   root.style.setProperty('--app-theme-surface', preset.surface);
+  root.style.setProperty('--app-theme-base', preset.base);
   root.dataset.theme = resolvedTheme(a.theme);
   root.style.colorScheme = root.dataset.theme;
   root.dataset.density = a.density;
