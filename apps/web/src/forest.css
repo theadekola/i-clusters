@@ -1,0 +1,65 @@
+.login-page.login-dark {
+ background: #f3f6fb url('/assets/login-light.webp') center / cover no-repeat;
+}
+:root[data-preset="warm"]{
+ --forest:#15231E;--copper:#B16E47;--emerald:#074D31;
+ --mint:#E1F1E9;--sand:#F2E9DF;
+ --healthy:#16A34A;--warning:#D97706;--failed:#DC2626;--inactive:#6B7280;--information:#2563EB;
+}
+:root[data-preset="warm"][data-theme="light"]{
+ --theme-surface:#FFFFFF;--theme-input:#FFFFFF;--theme-raised:#FAF9F7;--theme-highlight:var(--mint);
+ --theme-border:#E5E7E5;--theme-text:#080D10;--theme-muted:#48574e;
+ --theme-icon:var(--emerald);--theme-link:#8f4c2c;--theme-control-border:#87968c;
+ --material-blue:var(--emerald);--material-green:var(--emerald);--material-red:var(--failed);
+ --material-amber:#955401;--material-purple:#884623;
+}
+:root[data-preset="warm"][data-theme="dark"]{
+ --forest:#0C1511;--copper:#C58C66;--emerald:#58cba3;
+ --mint:#203f32;--sand:#423328;
+ --theme-surface:#1B2923;--theme-input:#101915;--theme-raised:#101915;--theme-highlight:#253b31;
+ --theme-border:#304038;--theme-text:#F4F5F2;--theme-muted:#B1BDB6;
+ --theme-icon:var(--copper);--theme-link:var(--copper);--material-blue:var(--copper);--material-green:var(--emerald);
+}
+:root[data-preset="warm"][data-theme][data-background] body{background:var(--theme-raised)}
+:root[data-preset="warm"][data-theme] #primary-navigation{
+ background:var(--forest) url('/assets/forest-wave.svg') bottom center/100% auto no-repeat!important;
+ color:#fff!important;border-color:var(--forest)!important;
+}
+:root[data-preset="warm"][data-theme] #primary-navigation .nav-item.active{
+ background:var(--copper)!important;color:#080D10!important;
+}
+:root[data-preset="warm"][data-theme] #primary-navigation .nav-item:not(.active){color:#f4f5f2!important}
+:root[data-preset="warm"] #primary-navigation:not(.collapsed) .sidebar-account{margin-bottom:clamp(10px,6vh,62px)}
+:root[data-preset="warm"] .status-dot{background:var(--healthy)}
+:root[data-preset="warm"] .status-dot.warning{background:var(--warning)}
+:root[data-preset="warm"] .status-dot.offline{background:var(--failed)}
+
+ #workspace-search{display:block;min-width:0;flex:1 1 340px;max-width:540px}
+ .dash-search{position:relative;display:flex;align-items:center}
+ .dash-search>svg,.dash-search kbd{position:absolute;left:13px;pointer-events:none;color:var(--theme-muted)}
+ .dash-search kbd{left:auto;right:14px;font:inherit;font-size:11px}
+ #workspace-search input{width:100%;min-width:0;border-radius:30px;padding:8px 68px 8px 38px;font-size:12px}
+ .dash-search>div{position:absolute;top:105%;inset-inline:0;background:var(--theme-surface);border:1px solid var(--theme-border);border-radius:12px;box-shadow:0 10px 26px #0002;padding:10px;z-index:50;overflow-wrap:anywhere}
+ .dash-search a{display:block;padding:8px;color:var(--theme-text)}
+ .dash-search a:is(:hover,:focus){background:var(--theme-highlight)}
+
+:root[data-preset="warm"] .network-tree .topology-dot:is(.online,.running){--status-fill:#16A34A}
+:root[data-preset="warm"] .network-tree .topology-dot:is(.stopped,.inactive){--status-fill:#6B7280}
+:root[data-preset="warm"] .network-tree .topology-dot:is(.offline,.failed){--status-fill:#DC2626}
+:root[data-preset="warm"] .network-tree .topology-dot:is(.suspended,.paused){--status-fill:#D97706}
+:root[data-preset="warm"] .status-dot.info{background:var(--information)}
+#overview-cluster{display:none}
+@media(min-width:960px) and (min-height:820px){
+ :root[data-preset="warm"] .sidebar:not(.collapsed) #overview-cluster:not(:empty){display:block;padding:8px 10px}
+ #overview-cluster a{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:9px 14px;padding:12px;border-radius:12px;background:#ffffff09;border:1px solid #ffffff24;color:#f4f5f2;font-size:13px;text-decoration:none}
+ #overview-cluster small{grid-column:1/-1;font-size:11px;border-top:1px solid #ffffff20;padding-top:8px}
+}
+
+@media(max-width:980px){
+ .topbar.topbar:has(#workspace-search){flex-wrap:wrap;height:auto;min-height:60px;row-gap:5px;padding-block:5px}
+ #workspace-search{order:1;flex-basis:100%;max-width:none}
+ #workspace-search input{min-height:36px}
+ .dash-search>div{max-height:45dvh;overflow:auto}
+}
+.login-page.login-dark{min-height:100dvh;place-items:center}
+.login-page.login-dark .login-card{width:min(460px,100%);margin:auto}

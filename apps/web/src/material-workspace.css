@@ -83,12 +83,6 @@
   overflow-wrap: normal;
   word-break: normal;
 }
-:root[data-preset][data-theme] .content .metric-grid.metric-grid :is(.stat-icon,.overview-stat-icon,.monitor-stat-icon) {
-  background: color-mix(in srgb, var(--metric-tone, var(--theme-icon)) 13%, var(--theme-surface)) !important;
-  color: var(--metric-tone, var(--theme-icon)) !important;
-  border: 1px solid color-mix(in srgb, var(--metric-tone, var(--theme-icon)) 23%, transparent);
-  border-radius: min(14px, var(--material-radius));
-}
 .content .metric-grid .green { --metric-tone: var(--material-green); }
 .content .metric-grid .yellow { --metric-tone: var(--material-amber); }
 .content .metric-grid .red { --metric-tone: var(--material-red); }
@@ -112,9 +106,9 @@
   border-radius: min(10px, var(--material-radius));
 }
 :root[data-preset][data-theme] .content :is(.tabs,.settings-overview-tabs,.pve-tabbar) > :is(a,button):is(.active,[aria-current="page"],[aria-selected="true"]) {
-  color: var(--theme-icon) !important;
-  background: var(--theme-highlight) !important;
-  border-color: var(--theme-icon) !important;
+  color: var(--dash-green) !important;
+  background: var(--metric-tint) !important;
+  border-color: var(--dash-accent) !important;
 }
 :root[data-preset] :is(.content,.modal) :is(button,a,input,select,textarea,[tabindex]):focus-visible {
   outline: 2px solid var(--theme-icon);

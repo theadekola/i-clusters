@@ -1,12 +1,17 @@
 {
   "name": "@iclusters/web",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "scripts": {
     "i18n:extract": "node scripts/i18n-catalog.mjs",
     "i18n:recovery": "node scripts/build-recovery-languages.mjs",
     "i18n:check": "node scripts/check-language-packs.mjs",
+    "format": "prettier --ignore-path ../../.prettierignore --write \"src/**/*.{ts,tsx}\" \"test/**/*.mjs\" \"scripts/**/*.mjs\" \"../api/src/**/*.js\" \"../api/test/**/*.{js,mjs}\" \"../api/scripts/**/*.mjs\"",
+    "format:check": "prettier --ignore-path ../../.prettierignore --check \"src/**/*.{ts,tsx}\" \"test/**/*.mjs\" \"scripts/**/*.mjs\" \"../api/src/**/*.js\" \"../api/test/**/*.{js,mjs}\" \"../api/scripts/**/*.mjs\"",
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/check-language-packs.mjs && node scripts/build-recovery-languages.mjs && tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
@@ -14,7 +19,6 @@
   },
   "dependencies": {
     "@novnc/novnc": "1.7.0",
-    "motion": "^14.9.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^0.475.0",
@@ -31,8 +35,9 @@
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "26.1.0",
     "jsqr": "^1.4.0",
+    "prettier": "3.10.3",
     "typescript": "^5.7.3",
-    "vite": "^6.4.5"
+    "vite": "^6.4.6"
   },
   "author": "The Adekola Team",
   "company": "The Adekola Team",

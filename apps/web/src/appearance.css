@@ -78,23 +78,6 @@
   color: var(--theme-text) !important;
 }
 
-/* Warm Light uses cream surfaces and dark copper accents throughout the workspace. */
-:root[data-preset="warm"][data-theme="light"] {
-  --theme-surface: #fffaf2;
-  --theme-input: #fffdf9;
-  --theme-raised: #f4e8da;
-  --theme-highlight: #f5dfc8;
-  --theme-border: #d5c2ab;
-  --theme-text: #38291f;
-  --theme-muted: #6e5948;
-}
-:root[data-preset="warm"][data-theme="light"] body {
-  background: radial-gradient(ellipse at 84% 3%,#f7e5d1,transparent 65%),#f8f2e9;
-}
-:root[data-preset="warm"][data-theme="light"] :is(.card,.settings-overview-card,.sidebar,.topbar,.modal,.profile-dropdown) {
-  background: var(--theme-surface) !important;
-  color: var(--theme-text);
-}
 :root[data-preset][data-theme] .content :is(.card,.settings-overview-card,.shell-host,.cluster-host-card,.backup-grid-card) {
   box-shadow: var(--card-shadow);
 }

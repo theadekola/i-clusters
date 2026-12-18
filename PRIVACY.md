@@ -4,7 +4,7 @@ Updated 18 November 2026.
 
 This document describes the i-Clusters application's data flows. It is not a privacy notice for every independently operated installation. The person or organisation operating an installation decides its access, connected systems, retention, backups and any additional proxy or hosting logs. Contact that operator about data on their instance.
 
-The [website Privacy Policy](https://www.i-clusters.com/privacy.html) covers information the public site receives, including support messages, feedback and aggregate usage reports. Direct website privacy requests to [website support](https://www.i-clusters.com/support.html) or support@i-clusters.com.
+The [website Privacy Policy](https://www.i-clusters.com/privacy.html) covers information the public site receives, including support messages, feedback and aggregate usage reports. Direct website privacy requests to [Contact Us](https://www.i-clusters.com/support.html) or support@i-clusters.com.
 
 ## Information processed
 

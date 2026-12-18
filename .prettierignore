@@ -1,0 +1,6 @@
+# Generated files are parsed by exact pattern (vite icon plugin, tests); regenerate them instead of formatting.
+apps/web/src/bundled-icon-images.ts
+apps/web/src/brand-assets.ts
+apps/web/src/product-logo.ts
+**/node_modules/
+**/dist/
