@@ -1,3 +1,4 @@
+import ManagedKeys from '../components/ManagedKeys';
 import { PageFilter } from '../components/WorkspaceSearch';
 import ProxmoxConsole, { type ConsoleCreation, type ConsoleTarget } from '../components/ProxmoxConsole';
 import { tabKeys } from '../components/UI';
@@ -52,6 +53,14 @@ export default function Shell({
     [],
   );
   const savedConnections = useApi<any>(consoleMode ? null : '/ssh/connections?mode=' + mode, {});
+  const owner = useApi<any>(consoleMode ? null : '/auth/me', null).data?.user?.role === 'owner';
+  const [keyTarget, setKeyTarget] = useState(''),
+    [keyBusy, setKeyBusy] = useState(false);
+  useEffect(() => {
+    const changed = () => void savedConnections.refresh();
+    window.addEventListener('iclusters-ssh-keys', changed);
+    return () => window.removeEventListener('iclusters-ssh-keys', changed);
+  }, [savedConnections.refresh]);
   const live = useApi<any>('/proxmox', null),
     [search, setSearch] = useState(''),
     [type, setType] = useState('all'),
@@ -237,13 +246,17 @@ export default function Shell({
       }
       if (
         !configure &&
-        (files || saved?.hasPassword) &&
-        (r.kind === 'Nodes' || (saved?.host === address && !unverified && !!address))
+        (files || saved?.hasPassword || saved?.managed) &&
+        (r.kind === 'Nodes' || (saved?.host === address && (!unverified || saved.managed) && !!address))
       ) {
         try {
           const session = await api('/ssh/connect', {
             method: 'POST',
-            body: JSON.stringify({ saved: true, mode, target: r.target }),
+            body: JSON.stringify(
+              saved?.managed
+                ? { managed: true, revision: saved.revision, mode, target: r.target }
+                : { saved: true, mode, target: r.target },
+            ),
           });
           if (connectionAttempt.current !== attempt) {
             void api('/ssh/session/' + encodeURIComponent(session.id), { method: 'DELETE' }).catch(() => {});
@@ -257,9 +270,10 @@ export default function Shell({
             if (saved) void savedConnections.refresh();
             saved = undefined;
           } else {
-            notice = files
-              ? `Saved SSH connection failed: ${error.message}. Check the connection username and password.`
-              : error.message;
+            notice =
+              files && !saved?.managed
+                ? `Saved SSH connection failed: ${error.message}. Check the connection username and password.`
+                : error.message;
             requirePassword = error.body?.code === 'ssh_authentication_failed';
             sshBlocked = canOpenConsoleAfterSSHFailure(error);
           }
@@ -554,6 +568,16 @@ export default function Shell({
           </Card>
         </div>
       ))}
+      {keyTarget && (
+        <Modal
+          open={visible && !consoleMode}
+          title="SSH Key Manager"
+          closeDisabled={keyBusy}
+          onClose={() => setKeyTarget('')}
+        >
+          <ManagedKeys initial={keyTarget} onBusy={setKeyBusy} />
+        </Modal>
+      )}
       <Modal
         open={visible && !consoleMode && !!connection}
         title="Connection Settings"
@@ -568,6 +592,18 @@ export default function Shell({
             )}
             {connection.unverified && (
               <p className="muted">Configured or saved IP address; runtime address not verified.</p>
+            )}
+            {owner && /^(vm|lxc):/.test(connection.target) && (
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => {
+                  setKeyTarget(connection.target);
+                  setConnection(null);
+                }}
+              >
+                {connection.saved?.managed ? 'SSH Key Manager' : 'Set Up SSH Access'}
+              </button>
             )}
             <SSHLogin
               openImmediately={!files}
