@@ -1,0 +1,41 @@
+.managed-keys,
+.managed-keys fieldset,
+.managed-keys form,
+.managed-keys label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.managed-keys fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.managed-keys :is(select, input) {
+  min-width: 0;
+  width: 100%;
+}
+.managed-keys code {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+}
+.managed-keys summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 0.5rem;
+}
+.managed-keys :is(p, button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.managed-keys .key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
