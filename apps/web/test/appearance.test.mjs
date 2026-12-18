@@ -240,3 +240,15 @@ test('solid theme colour is the default background and settings saved before 1.0
     /:root\[data-preset\]\[data-theme="light"\]\[data-background="solid"\] body\{background:var\(--theme-raised\)\}/,
   );
 });
+
+test('light mode sections have a grey edge and a soft smoke shadow while dark mode is unchanged', () => {
+  const css = fs.readFileSync(new URL('../src/workspace-theme.css', import.meta.url), 'utf8');
+  const light = css.match(/:root\[data-preset\]\[data-theme="light"\] \{([^}]*)\}/)[1];
+  assert.match(
+    light,
+    /--material-elevation:0 0 0 1px rgb\(100 116 139 \/ 34%\),[^;]*0 8px 24px -6px rgb\(15 23 42 \/ 16%\);/,
+  );
+  assert.match(light, /--material-hover:0 0 0 1px rgb\(100 116 139 \/ 44%\)/);
+  const dark = css.match(/:root\[data-preset\]\[data-theme="dark"\] \{([^}]*)\}/)[1];
+  assert.match(dark, /--material-elevation:0 2px 6px rgb\(4 12 22 \/ 14%\);/);
+});
