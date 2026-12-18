@@ -1,3 +1,4 @@
+import ManagedKeys from './ManagedKeys';
 import { PageFilter } from '../components/WorkspaceSearch';
 import { confirmChoice } from '../confirm-choice';
 import { useClusterProfiles } from '../cluster-profiles';
@@ -92,6 +93,8 @@ export default function ConnectionManager({ navigation }: { navigation?: ReactNo
   );
 }
 function OwnerConnections({ navigation }: { navigation?: ReactNode }) {
+  const [keysOpen, setKeysOpen] = useState(false),
+    [keyBusy, setKeyBusy] = useState(false);
   const hostProfiles = useClusterProfiles();
   const notifications = useApi<any>('/notifications', null);
   const [guestRevision, setGuestRevision] = useState(0);
@@ -377,6 +380,9 @@ function OwnerConnections({ navigation }: { navigation?: ReactNode }) {
               <RefreshCw size={16} />
               {busy ? 'Checking…' : 'Recheck Connections'}
             </RefreshButton>
+            <button className="btn secondary" onClick={() => setKeysOpen(true)}>
+              SSH Key Manager
+            </button>
             <button className="btn primary" aria-busy={busy} disabled={busy} onClick={() => choose('choose')}>
               <Plus size={17} />
               Add Connection
@@ -385,6 +391,11 @@ function OwnerConnections({ navigation }: { navigation?: ReactNode }) {
         }
       />
       {navigation}
+      {keysOpen && (
+        <Modal open title="SSH Key Manager" closeDisabled={keyBusy} onClose={() => setKeysOpen(false)}>
+          <ManagedKeys onBusy={setKeyBusy} />
+        </Modal>
+      )}
       <div className="connection-overview metric-grid" aria-label="Connection summary">
         <button type="button" onClick={() => changeSection('host')}>
           <span className="connection-stat-icon">

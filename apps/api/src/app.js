@@ -74,6 +74,8 @@ import {
 } from './guest-create-options.js';
 import { bootstrapGuest } from './guest-bootstrap.js';
 
+import { createKeyManager, listManaged } from './managed-ssh.js';
+import { closeTargetSessions } from './ssh-access.js';
 import { targetSSHHost, assertGuestPlacement } from './ssh-target.js';
 
 import {
@@ -237,6 +239,7 @@ export function createApp({
   autoConnectorUpdates = automaticConnectorUpdates,
   connectionService = connectionActions,
   connectorAddress = connectorSSHAddress,
+  managedGuestHost = target => targetSSHHost(target, pve),
   guestPermissions = guestPermissionRepair,
   powerPermissions = powerPermissionSetup,
   guestConnectionReader = createGuestConnectionReader({ config: clusterConfig }),
@@ -1095,9 +1098,84 @@ export function createApp({
       res.json(await readCache.run(key, () => handler(req), { force: forceRead(req), background: true }));
     });
 
+  const manageKey = createKeyManager({
+    resolveHost: managedGuestHost,
+    closeTarget: closeTargetSessions,
+    connect: (input, user, sid) => connectSSH(input, user, sid, undefined, true),
+  });
+  app.get('/api/ssh/keys', authorize('owner'), (req, res) => {
+    if (!req.secure) return res.status(400).json({ error: 'Open i-Clusters over HTTPS.' });
+    try {
+      return res.set('Cache-Control', 'no-store').json({ keys: listManaged(req.user.sub) });
+    } catch {
+      return res.status(500).json({ error: 'SSH key storage unavailable.' });
+    }
+  });
+
+  async function keyRequest(req, res, action) {
+    const { sub, sid } = req.user;
+    const { target, mode } = req.body || {};
+    if (!req.secure || req.user.role !== 'owner')
+      return res.status(403).json({ error: 'Managed SSH keys require an owner using HTTPS.' });
+    if (
+      !['prepare', 'install', 'verify', 'rotate', 'test', 'revoke', 'forget', 'connect'].includes(action) ||
+      typeof target !== 'string' ||
+      !/^(vm|lxc):[a-zA-Z0-9_.-]{1,253}:[0-9]{1,12}$/.test(target)
+    )
+      return res.status(400).json({ error: 'Invalid SSH key request.' });
+    const log = status => audit(req, 'ssh.key.' + action, target, { mode: mode === 'sftp' ? 'sftp' : 'shell' }, status);
+    let result;
+    try {
+      if (action === 'connect') {
+        const status = updates.status();
+        if (status.pending || status.state === 'updating')
+          throw httpError('An update is queued. Reconnect after installation.', 409);
+      }
+      await log('queued');
+      result = await manageKey(sub, { ...req.body, action }, sid);
+      await log('success');
+      if (result.id) {
+        const discard = () => {
+          const dispatch = brokerEnabled() && !localSession(result.id) ? brokerCall : shellAction;
+          void dispatch('close', sub, sid, { id: result.id }).catch(() => console.error('SSH cleanup interrupted.'));
+        };
+        if (res.destroyed) {
+          discard();
+          return;
+        }
+        res.once('close', () => {
+          if (!res.writableFinished) discard();
+        });
+      }
+      res.set('Cache-Control', 'no-store').json(result);
+    } catch (error) {
+      if (result?.id) await closeTargetSessions(sub, target).catch(() => {});
+      await log('failed').catch(() => {});
+      res.status(error.status || 500).json({
+        error:
+          error.managed || error.code === 'ssh_authentication_failed'
+            ? error.message
+            : 'Managed SSH operation failed. Check the guest, host key and connection status.',
+      });
+    } finally {
+      delete req.body.password;
+      delete req.body.privateKey;
+      delete req.body.keyPassphrase;
+    }
+  }
+  app.post('/api/ssh/keys', authorize('owner'), (req, res) => keyRequest(req, res, req.body?.action));
   app.get('/api/ssh/connections', authorize('admin'), (req, res) => {
     try {
-      res.json(publicSavedSSH(req.user.sub, req.query.mode));
+      const rows = publicSavedSSH(req.user.sub, req.query.mode);
+      if (req.user.role === 'owner' && req.secure) {
+        for (const key of listManaged(req.user.sub)) {
+          if (['active', 'cleanup'].includes(key.status)) {
+            const { host, port, username, fingerprint, revision } = key;
+            rows[key.target] = { host, port, username, fingerprint, hasPassword: false, managed: true, revision };
+          }
+        }
+      }
+      res.set('Cache-Control', 'no-store').json(rows);
     } catch (e) {
       res.status(500).json({ error: 'Saved connections unavailable' });
     }
@@ -1121,7 +1199,11 @@ export function createApp({
       }
       if (!action && !['admin', 'owner'].includes(req.user.role))
         return res.status(403).json({ error: 'Shell access requires admin access' });
-      const host = action ? await targetSSHHost(req.body.target, pve) : req.body.host;
+      const host = action
+        ? await targetSSHHost(req.body.target, pve)
+        : req.body.managed === true && req.user.role === 'owner'
+          ? await managedGuestHost(req.body.target)
+          : req.body.host;
       const port = Number(req.body.port || 22);
       if (
         typeof host !== 'string' ||
@@ -1201,6 +1283,7 @@ export function createApp({
     }
   });
   app.post('/api/ssh/connect', authorize('operator'), async (req, res) => {
+    if (req.body?.managed === true) return keyRequest(req, res, 'connect');
     try {
       const updateStatus = updates.status();
       if (req.body.mode !== 'authorize' && (updateStatus.pending || updateStatus.state === 'updating'))

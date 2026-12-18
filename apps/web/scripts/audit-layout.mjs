@@ -734,6 +734,7 @@ try {
     },
     { theme: process.env.LAYOUT_THEME || '', preset: process.env.LAYOUT_PRESET || 'midnight-cyan' },
   );
+  let guestKey;
   await page.context().route('**/api/**', async route => {
     readCount++;
     if (checkRefresh) await new Promise(resolve => setTimeout(resolve, 150));
@@ -861,6 +862,20 @@ try {
       return route.fulfill({ json: { ok: true, state: 'queued' } });
     }
     if (process.env.LAYOUT_CONNECTION_CHOICES) {
+      if (path === '/ssh/keys') {
+        if (route.request().method() === 'GET') return route.fulfill({ json: { keys: guestKey ? [guestKey] : [] } });
+        const input = route.request().postDataJSON();
+        assert.equal(input.action, 'prepare');
+        guestKey = {
+          ...input,
+          createdAt: now,
+          status: 'pending',
+          revision: 'test',
+          publicKey: 'ssh-ed25519 ' + 'A'.repeat(70) + ' iclusters-fixture',
+          keyFingerprint: 'SHA256:' + 'b'.repeat(43),
+        };
+        return route.fulfill({ json: guestKey });
+      }
       if (path === '/notifications')
         return route.fulfill({
           json: {
@@ -2160,6 +2175,19 @@ try {
       assert.deepEqual(restartWrites, ['reboot', 'start', 'start']);
     }
     if (process.env.LAYOUT_CONNECTION_CHOICES) {
+      if (base.startsWith('https:')) {
+        guestKey = undefined;
+        await page.goto(base + 'settings?tab=Connections');
+        await page.getByRole('button', { name: copy('SSH Key Manager'), exact: true }).click();
+        const manager = page.locator('.managed-keys');
+        await manager.locator('select option').nth(1).waitFor({ state: 'attached' });
+        await manager.locator('select').selectOption({ index: 1 });
+        await manager.getByRole('button', { name: copy('Check host key') }).click();
+        await manager.getByRole('button', { name: copy('Confirm and generate key') }).click();
+        await manager.getByRole('button', { name: copy('Verify installed key') }).waitFor();
+        assert.ok(await manager.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        assert.ok(await manager.getByText(/umask 077/).count());
+      }
       const openPicker = async () => {
         await page.goto(base + 'settings?tab=Connections');
         await page
