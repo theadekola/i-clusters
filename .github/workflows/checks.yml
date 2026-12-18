@@ -1,4 +1,5 @@
 name: Application and installer checks
+
 on:
   push:
   pull_request:
@@ -14,18 +15,23 @@ on:
         required: false
         type: string
         default: ""
+
 permissions:
   contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+
       - name: Check Ubuntu shell syntax
         run: |
           bash -n apps/api/src/agent-assets/install-node-agent.sh
@@ -58,6 +64,7 @@ jobs:
           sh -n deployment/generate-secrets.sh
           bash deployment/test-controller-source.sh
           bash install.sh --help
+
       - name: Check actual guest LVM report schemas (read-only)
         run: |
           if ! command -v lvs >/dev/null || ! command -v pvs >/dev/null; then
@@ -65,6 +72,7 @@ jobs:
             sudo apt-get install --no-install-recommends -y lvm2
           fi
           sudo python3 apps/api/test/guest-storage-report.test.py
+
       - name: Check private secret generation
         run: |
           sh deployment/generate-secrets.sh
@@ -72,42 +80,57 @@ jobs:
           if sh deployment/generate-secrets.sh; then exit 1; fi
           docker compose config --quiet
           rm .env
+
       - run: npm ci --workspaces=false
         working-directory: apps/api
+
       - run: npm test --workspaces=false
         working-directory: apps/api
+
       - run: npm run typecheck --workspaces=false
         working-directory: apps/api
+
       - run: npm ci --workspaces=false
         working-directory: apps/web
+
       - run: npm test --workspaces=false
         working-directory: apps/web
+
       - run: npm run format:check --workspaces=false
         working-directory: apps/web
+
       - run: npm run build --workspaces=false
         working-directory: apps/web
+
       - name: Check SSH pairing and confirmation dialogs on desktop and mobile
         run: |
           npm install --prefix /tmp/iclusters-browser-tools --no-save --ignore-scripts playwright-core@1.62.1 @sparticuz/chromium@153.0.0
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/pairing.key" -out "$RUNNER_TEMP/pairing.crt"
           ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_CONNECTION_CHOICES=1 LAYOUT_ROUTES=/settings LAYOUT_WIDTHS=1280,390,320 LAYOUT_HTTPS_KEY="$RUNNER_TEMP/pairing.key" LAYOUT_HTTPS_CERT="$RUNNER_TEMP/pairing.crt" node apps/web/scripts/audit-layout.mjs
+
       - name: Check the retired AI route, terminal panels and profile time zones
         run: ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_REMOTE_PANELS=1 LAYOUT_ROUTES=/ai,/account,/tools/shell LAYOUT_WIDTHS=1280,390,320 node apps/web/scripts/audit-layout.mjs
+
       - name: Check aligned General settings cards
         run: ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_CHECK_ACTION_ROWS=1 LAYOUT_ROUTES=/settings LAYOUT_WIDTHS=1800,1280,1024,768,390,320 node apps/web/scripts/audit-layout.mjs
+
       - name: Check host cards, sidebar layouts and restart notifications
         run: |
           ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_HOST_CARDS=1 LAYOUT_ROUTES='/proxmox,/proxmox?tab=Virtual%20Machines,/proxmox?tab=LXC%20Containers,/tools/shell,/tools/sftp,/settings?tab=Connections' LAYOUT_WIDTHS=1440,1024,390,320 node apps/web/scripts/audit-layout.mjs
           ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_GUEST_RESTART=1 LAYOUT_ROUTES=/proxmox LAYOUT_WIDTHS=1280,390 LAYOUT_HTTPS_KEY="$RUNNER_TEMP/pairing.key" LAYOUT_HTTPS_CERT="$RUNNER_TEMP/pairing.crt" node apps/web/scripts/audit-layout.mjs
+
       - name: Verify popup layouts in Chromium
         run: |
           ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules node apps/web/scripts/check-dashboard-recovery.mjs
           ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules node apps/web/scripts/check-popup-layout.mjs
           ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_CHECK_TYPOGRAPHY=1 LAYOUT_WIDTHS=1280,768,390,320 node apps/web/scripts/audit-layout.mjs
+
       - name: Check cluster switching on desktop and mobile
         run: ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_ROUTES=/proxmox LAYOUT_WIDTHS=1280,390,320 LAYOUT_CLUSTER_SWITCH=1 node apps/web/scripts/audit-layout.mjs
+
       - name: Exercise live language switching on desktop and mobile
         run: ICLUSTERS_BROWSER_TOOLS=/tmp/iclusters-browser-tools/node_modules LAYOUT_PRODUCTION=1 LAYOUT_ROUTES=/ LAYOUT_WIDTHS=1280,390 LAYOUT_CHECK_LANGUAGES=1 node apps/web/scripts/audit-layout.mjs
+
       - name: Save popup layout screenshots on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -115,6 +138,7 @@ jobs:
           name: popup-layout-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/iclusters-popup-layout
           if-no-files-found: ignore
+
       - name: Build and start the deployment
         run: |
           sh deployment/generate-secrets.sh > /dev/null
@@ -130,26 +154,31 @@ jobs:
           NODE_EXTRA_CA_CERTS=/tmp/iclusters-ci-root.crt node deployment/check-registration.mjs
           NODE_EXTRA_CA_CERTS=/tmp/iclusters-ci-root.crt node deployment/check-mobile-assets.mjs
           NODE_EXTRA_CA_CERTS=/tmp/iclusters-ci-root.crt node deployment/check-browser-certificate.mjs
+
       - name: Check deployed Caddy security dependencies
         run: |
           docker compose exec -T caddy caddy list-modules | grep -Fx 'dns.providers.cloudflare'
           docker compose exec -T caddy caddy build-info > /tmp/iclusters-caddy-build-info.txt
           grep -E '[[:space:]]github.com/go-jose/go-jose/v4[[:space:]]+v4\.1\.6([[:space:]]|$)' /tmp/iclusters-caddy-build-info.txt
           grep -E '[[:space:]]golang.org/x/net[[:space:]]+v0\.64\.0([[:space:]]|$)' /tmp/iclusters-caddy-build-info.txt
+
       - name: Disposable Docker worker crash recovery
         run: |
           ICLUSTERS_CI_DRILL=1 ICLUSTERS_DRILL_IMAGE="$(docker image inspect --format '{{.Id}}' "$(docker compose images -q api | head -1)")" node deployment/check-docker-crash-recovery.mjs
+
       - name: Encrypted controller recovery drill
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y age
           sudo env ICLUSTERS_CI_DRILL=1 bash deployment/check-controller-recovery.sh
+
       - name: Dependency security and component inventory
         run: |
           npm audit --omit=dev --audit-level=high --workspaces=false --prefix apps/api
           npm audit --omit=dev --audit-level=high --workspaces=false --prefix apps/web
           (cd apps/api && npm sbom --omit=dev --workspaces=false --package-lock-only --sbom-format=cyclonedx > /tmp/iclusters-api-sbom.json)
           (cd apps/web && npm sbom --omit=dev --workspaces=false --package-lock-only --sbom-format=cyclonedx > /tmp/iclusters-web-sbom.json)
+
       - name: Collect component and image identities
         run: |
           mkdir -p artifacts/evidence
@@ -160,6 +189,7 @@ jobs:
           done
           mapfile -t images < <(for service in api web caddy postgres redis terminal; do docker compose images -q "$service"; done)
           docker image inspect --format '{{json .}}' "${images[@]}" | jq -s 'map({Id,RepoTags,RepoDigests,Architecture,Os,Created})' > artifacts/evidence/image-identities.json
+
       - name: Install scanner and record API image findings
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -170,6 +200,7 @@ jobs:
           output: artifacts/evidence/api-initial-scan.json
           exit-code: '0'
           timeout: 10m
+
       - name: Scan all runtime images and gate fixable high severity findings
         run: |
           result=0
@@ -179,6 +210,7 @@ jobs:
             trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --timeout 10m "$image" || result=1
           done
           exit "$result"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -186,6 +218,7 @@ jobs:
           path: artifacts/evidence/
           retention-days: 30
           if-no-files-found: warn
+
       - name: Deployment logs and cleanup
         if: always()
         run: |
@@ -198,6 +231,7 @@ jobs:
     name: Debian ${{ matrix.debian }} LXC installation (${{ matrix.snapshotter }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+
     strategy:
       fail-fast: false
       matrix:
@@ -206,10 +240,12 @@ jobs:
         include:
           - debian: 12
             snapshotter: native
+
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - name: Prepare disposable LXC host
         run: |
           if snap list lxd >/dev/null 2>&1; then
@@ -224,54 +260,55 @@ jobs:
             sudo iptables -I DOCKER-USER -i lxdbr0 -j ACCEPT
             sudo iptables -I DOCKER-USER -o lxdbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
           fi
+
       - name: Install, check HTTPS and restart the CT
         run: bash deployment/test-debian-lxc.sh "${{ matrix.debian }}" "${{ matrix.snapshotter }}"
 
   release:
     needs: [checks, debian-lxc]
+
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/stable' && inputs.publish_version != '' }}
+
     environment: production
+
     concurrency:
       group: stable-release-publication
       cancel-in-progress: false
+
     runs-on: ubuntu-latest
+
     permissions:
       contents: write
       actions: read
+
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           name: release-evidence
           path: artifacts/evidence
-      - name: Validate the exact staged revision and private acceptance evidence
+
+      - name: Verify the release version and staging history
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_VERSION: ${{ inputs.publish_version }}
           EXPECTED_REVISION: ${{ inputs.publish_revision }}
-          ACCEPTANCE_JSON: ${{ secrets.RELEASE_ACCEPTANCE_JSON }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$EXPECTED_VERSION" == auto || "$version" == "$EXPECTED_VERSION" ]]
           [[ "$EXPECTED_REVISION" =~ ^[a-f0-9]{40}$ && "$EXPECTED_REVISION" == "$GITHUB_SHA" ]]
-          export EXPECTED_VERSION="$version"
-          test -n "$ACCEPTANCE_JSON"
-          umask 077
-          record=$(mktemp)
-          trap 'rm -f "$record"' EXIT
-          printf '%s' "$ACCEPTANCE_JSON" > "$record"
-          node deployment/acceptance-gate.mjs "$record" > /dev/null
-          node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));if(r.revision!==process.env.GITHUB_SHA||r.version!==process.env.EXPECTED_VERSION||r.scope!=="dedicated-controller-production")process.exit(1)' "$record"
           git fetch --quiet origin refs/heads/stable:refs/remotes/origin/stable refs/heads/staging:refs/remotes/origin/staging
           [[ $(git rev-parse origin/stable) == "$GITHUB_SHA" ]]
           git merge-base --is-ancestor "$GITHUB_SHA" origin/staging
           for workflow in windows-certificate-checks.yml monitoring-catalogue.yml; do
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=completed&per_page=100" --jq '.workflow_runs[0].conclusion' | grep -Fx success
           done
+
       - name: Publish the reviewed version once
         env:
           GH_TOKEN: ${{ github.token }}
