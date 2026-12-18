@@ -7,7 +7,9 @@ const compiled = buildSync({
   format: 'esm',
   write: false,
 }).outputFiles[0].text;
-const { requestWithDeadline } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { requestWithDeadline, connectionFailure } = await import(
+  'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
+);
 test('deadlines bound stalled connections and response bodies without retrying mutations', async () => {
   const original = globalThis.fetch;
   try {
@@ -81,6 +83,32 @@ test('terminal streams remain unread and caller cancellation reaches transport a
     caller.abort();
     await assert.rejects(reading, { name: 'AbortError' });
     assert.equal(transport.aborted, true);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('an unreachable server reports connection wording instead of the browser error text', async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const browserText of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
+      globalThis.fetch = async () => {
+        throw new TypeError(browserText);
+      };
+      await assert.rejects(
+        requestWithDeadline('https://controller.invalid/api/auth/setup', {}, async r => r),
+        error =>
+          error instanceof TypeError && error.message === connectionFailure && error.cause?.message === browserText,
+      );
+    }
+    assert.equal(connectionFailure, 'Cannot connect to i-Clusters. Check the connection and retry.');
+    globalThis.fetch = async () => {
+      throw new Error('Request failed: 500');
+    };
+    await assert.rejects(
+      requestWithDeadline('https://controller.invalid/api/x', {}, async r => r),
+      /Request failed: 500/,
+    );
   } finally {
     globalThis.fetch = original;
   }
