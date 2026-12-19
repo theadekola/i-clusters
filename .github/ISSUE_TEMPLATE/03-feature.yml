@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a specific change to an i-Clusters workflow.
+title: '[Feature] '
+body:
+- type: markdown
+  attributes:
+    value: Issues are public. Remove credentials, IP addresses, hostnames and customer data from text and screenshots.
+      Never attach .env files or raw logs. For vulnerabilities, follow the [security policy](https://github.com/theadekola/i-clusters/security/policy).
+- type: textarea
+  id: problem
+  attributes:
+    label: What are you trying to do?
+    description: Describe the task and what makes it difficult today.
+  validations:
+    required: true
+- type: textarea
+  id: proposal
+  attributes:
+    label: How should it work?
+    description: Describe the change and how you would know it worked.
+  validations:
+    required: true
+- type: textarea
+  id: alternatives
+  attributes:
+    label: Current workaround
+    description: How do you complete this task today?
+  validations:
+    required: false
