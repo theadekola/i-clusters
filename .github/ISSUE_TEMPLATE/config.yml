@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask the i-Clusters community
+    url: https://github.com/theadekola/i-clusters/discussions/categories/q-a
+    about: Get help with setup, connections and day-to-day use.
+  - name: Report a security concern privately
+    url: https://github.com/theadekola/i-clusters/security/policy
+    about: Follow the security policy before sharing any vulnerability details.

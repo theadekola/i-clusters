@@ -1,0 +1,43 @@
+name: Bug report
+description: Report unexpected behaviour in an i-Clusters feature.
+title: '[Bug] '
+body:
+- type: markdown
+  attributes:
+    value: Issues are public. Remove credentials, IP addresses, hostnames and customer data from text and screenshots.
+      Never attach .env files or raw logs. For vulnerabilities, follow the [security policy](https://github.com/theadekola/i-clusters/security/policy).
+- type: input
+  id: version
+  attributes:
+    label: i-Clusters version
+    description: Check Settings > About. If unavailable, enter the release or revision you tried.
+  validations:
+    required: true
+- type: input
+  id: area
+  attributes:
+    label: Affected page or integration
+    description: Include the tab, action and relevant browser or provider version.
+  validations:
+    required: true
+- type: textarea
+  id: steps
+  attributes:
+    label: Steps to reproduce
+    description: List the smallest safe sequence that triggers the issue.
+  validations:
+    required: true
+- type: textarea
+  id: expected
+  attributes:
+    label: Expected result
+    description: What did you expect to happen?
+  validations:
+    required: true
+- type: textarea
+  id: actual
+  attributes:
+    label: Actual result
+    description: What happened instead? Include a short redacted error if available.
+  validations:
+    required: true

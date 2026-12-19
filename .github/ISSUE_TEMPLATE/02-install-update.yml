@@ -1,0 +1,56 @@
+name: Installation or update problem
+description: Report a failed installation, missing release or interrupted upgrade.
+title: '[Install or update] '
+body:
+- type: markdown
+  attributes:
+    value: Issues are public. Remove credentials, IP addresses, hostnames and customer data from text and screenshots.
+      Never attach .env files or raw logs. For vulnerabilities, follow the [security policy](https://github.com/theadekola/i-clusters/security/policy).
+- type: input
+  id: version
+  attributes:
+    label: i-Clusters version
+    description: Check Settings > About. If unavailable, enter the release or revision you tried.
+  validations:
+    required: true
+- type: dropdown
+  id: stage
+  attributes:
+    label: Where did it stop?
+    options:
+    - Fresh installation
+    - Checking for updates
+    - Installing an update
+    - Restart or health check
+    - Recovery or rollback
+    - Other or unsure
+  validations:
+    required: true
+- type: input
+  id: platform
+  attributes:
+    label: Controller environment
+    description: Include OS version, VM or LXC, and Docker or native installation if known.
+  validations:
+    required: true
+- type: textarea
+  id: attempt
+  attributes:
+    label: What did you try?
+    description: Include the release channel, target version and dashboard action or sanitised command.
+  validations:
+    required: true
+- type: textarea
+  id: result
+  attributes:
+    label: What happened?
+    description: Include the last stage, any redacted error and whether the dashboard still opens.
+  validations:
+    required: true
+- type: textarea
+  id: tried
+  attributes:
+    label: Troubleshooting already attempted
+    description: Share any checks you have already made. There is no need to repeat the operation.
+  validations:
+    required: false
