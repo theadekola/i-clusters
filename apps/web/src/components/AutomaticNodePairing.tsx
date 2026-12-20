@@ -48,6 +48,10 @@ export default function AutomaticNodePairing({
     if (keyInput.current) keyInput.current.value = '';
   };
   const [resumeJob, setResumeJob] = useState('');
+  const [replaceJob, setReplaceJob] = useState(''),
+    [oldController, setOldController] = useState(''),
+    [replacePin, setReplacePin] = useState('');
+  const replacementReady = !replaceJob || (!!fingerprint && replacePin.trim() === fingerprint);
   const [freshCredentials, setFreshCredentials] = useState(false);
   const [identityStatus, setIdentityStatus] = useState(''),
     [verifiedPin, setVerifiedPin] = useState('');
@@ -56,7 +60,8 @@ export default function AutomaticNodePairing({
     kind !== 'proxmox' ||
     identityStatus === 'verified' ||
     (identityStatus === 'unverified' && verifiedPin.trim() === fingerprint && !!fingerprint);
-  const useSavedAccess = temperature && kind === 'proxmox' && target?.hasSavedAccess && !freshCredentials && !resumeJob;
+  const useSavedAccess =
+    temperature && kind === 'proxmox' && target?.hasSavedAccess && !freshCredentials && !resumeJob && !replaceJob;
   const [installDocker, setInstallDocker] = useState(false);
   const [installMonitoringTools, setInstallMonitoringTools] = useState(false);
   const [monitoringOnly, setMonitoringOnly] = useState(temperature);
@@ -113,6 +118,7 @@ export default function AutomaticNodePairing({
     setFingerprint('');
     setIdentityStatus('');
     setVerifiedPin('');
+    setReplacePin('');
     setChecking(false);
     if (!target?.host || !secure || busy || job?.id || useSavedAccess) return;
     const controller = new AbortController();
@@ -199,6 +205,7 @@ export default function AutomaticNodePairing({
       busy ||
       !target?.host ||
       !consent ||
+      !replacementReady ||
       job ||
       (!useSavedAccess &&
         (!identityReady || !fingerprint || !username || (needsPassword && !password) || (useKey && !keyFile)))
@@ -226,6 +233,7 @@ export default function AutomaticNodePairing({
             }
           : {
               resumeJob,
+              ...(replaceJob ? { replaceJob, replaceConfirmed: true, replaceFingerprint: replacePin.trim() } : {}),
               installDocker,
               installMonitoringTools,
               monitoringOnly,
@@ -568,6 +576,34 @@ export default function AutomaticNodePairing({
                   )}
                 </div>
               )}
+              {replaceJob && (
+                <div className="cluster-wide">
+                  <p>Previous controller: {oldController}</p>
+                  <p>
+                    The old connector will be stopped and backed up before installing the new one. Its registration on
+                    another controller must be revoked there. VMs, containers and Docker will not be stopped.
+                  </p>
+                  <p>Finish outstanding connector actions before proceeding.</p>
+                  <p>Observed SSH fingerprint: {fingerprint}</p>
+                  <label>
+                    Independently verified SSH fingerprint
+                    <input
+                      value={replacePin}
+                      autoComplete="off"
+                      onChange={e => {
+                        setReplacePin(e.target.value);
+                        setConsent(false);
+                      }}
+                      placeholder="SHA256:…"
+                      required
+                    />
+                    <small>
+                      Compare using the trusted server console or an existing trusted record. The network probe does not
+                      establish trust by itself.
+                    </small>
+                  </label>
+                </div>
+              )}
               <label className="cluster-wide">
                 <span>
                   <input
@@ -578,8 +614,12 @@ export default function AutomaticNodePairing({
                     disabled={busy || !!job}
                     onChange={e => setConsent(e.target.checked)}
                   />{' '}
-                  {recoveryId ? 'Recover the existing offline connector' : 'Install the connector'} and start its
-                  service on {node}.
+                  {replaceJob
+                    ? 'Revoke the old connector and pair again'
+                    : recoveryId
+                      ? 'Recover the existing offline connector'
+                      : 'Install the connector'}{' '}
+                  and start its service on {node}.
                 </span>
               </label>
             </>
@@ -613,11 +653,16 @@ export default function AutomaticNodePairing({
                 checking ||
                 !target?.host ||
                 !consent ||
+                !replacementReady ||
                 (!useSavedAccess &&
                   (!identityReady || !fingerprint || !username || (needsPassword && !password) || (useKey && !keyFile)))
               }
             >
-              {busy ? 'Starting setup…' : 'Install, Pair & Verify Automatically'}
+              {busy
+                ? 'Starting setup…'
+                : replaceJob
+                  ? 'Revoke Old Connector & Pair Again'
+                  : 'Install, Pair & Verify Automatically'}
             </button>
             <RefreshButton
               local
@@ -635,12 +680,39 @@ export default function AutomaticNodePairing({
             </RefreshButton>
           </>
         )}
+        {kind === 'proxmox' &&
+          !temperature &&
+          !recoveryId &&
+          job?.state === 'failed' &&
+          job.action === 'replace-connector' && (
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => {
+                setReplaceJob(job.id);
+                setOldController(job.oldController);
+                setFreshCredentials(true);
+                setResumeJob('');
+                clearCredentials();
+                setConsent(false);
+                setFingerprint('');
+                setTarget(null);
+                setJob(null);
+                setRetry(value => value + 1);
+              }}
+            >
+              Revoke Old Connector &amp; Pair Again
+            </button>
+          )}
         {(job?.state === 'failed' || job?.state === 'interrupted') && (
           <button
             type="button"
             className="btn secondary"
             onClick={() => {
               setResumeJob(job.state === 'interrupted' ? job.id : '');
+              setReplaceJob('');
+              setOldController('');
+              setReplacePin('');
               if (job.action === 'docker-missing' || job.action === 'docker-start') setInstallDocker(true);
               clearCredentials();
               setConsent(false);

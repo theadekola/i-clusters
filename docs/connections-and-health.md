@@ -52,6 +52,38 @@ Stock ZimaOS uses Buildroot. For a ZimaOS VM with an existing authenticated
 Docker HTTPS endpoint, choose **Direct Docker API** and enter its endpoint and
 certificates. [ZimaOS guest-agent guidance](https://shop.zimaspace.com/en-ca/pages/qemu-guest-agent-zimaos-vm-support)
 
+## Replace a stale Proxmox connector
+
+When pairing a discovered Proxmox node, a complete existing i-Clusters or
+legacy HomeCloud connector may be registered with a retired controller.
+The SSH preflight shows the previous controller address and offers
+**Revoke Old Connector & Pair Again**. This is not an automatic overwrite.
+
+Finish any active connector-managed jobs. Choose the replacement action,
+enter fresh SSH credentials, compare the observed fingerprint with the
+trusted node console, and approve replacement explicitly. The controller
+checks HTTPS connectivity, the selected node identity, the inspected
+installation and SSH identity again. Approval expires after ten minutes
+and is tied to that inspection. An existing registration on this
+controller must be managed or recovered through its existing connection.
+
+The installer backs up the three standard connector files in a root-only
+directory under `/var/backups/iclusters-retired-connector-*`, stops and
+disables only the old connector service, and installs a new credential
+and connector for the current controller. A reported installation failure
+attempts to restore the previous files and service state. Interrupted
+operations or failed restoration may require administrator recovery from
+that backup. The new pairing is only connected after a fresh authenticated
+heartbeat. The action does not reboot the node, stop VMs or containers,
+or restart Docker. Incomplete, mixed, unrecognized or symlinked connector
+installations still require manual inspection.
+
+A replacement does not contact another controller to revoke its saved
+registration. If the previous controller is still accessible, revoke the
+obsolete pairing there as well. Keep the backup protected because it
+contains the old connector credential. Remove it only after verifying
+the new connection and retaining any required recovery data.
+
 ## VM guest access
 
 Each VM is identified by its Proxmox node and VM ID. Read-only checks distinguish
