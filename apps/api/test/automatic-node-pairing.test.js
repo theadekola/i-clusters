@@ -23,6 +23,7 @@ function fixture({
   heartbeat = true,
   failedProbe = false,
   failedInstall = false,
+  existingConnector,
   interrupted = false,
   gate,
   connect,
@@ -64,6 +65,7 @@ function fixture({
       if (payload.mode === 'probe') {
         if (gate) await gate;
         if (failedProbe) throw Error('SECRET_RAW_ERROR');
+        if (existingConnector) return { ready: false, hostname: 'node01', existing: existingConnector };
         return { ready: true, hostname: 'node01' };
       }
       if (interrupted && !payload.resume) {
@@ -139,6 +141,47 @@ test('failed preflight never creates pairing, failed install revokes it and raw 
     assert.equal(f.revoked.length, options.failedInstall ? 1 : 0);
     assert.ok(!JSON.stringify(f.service.status(job.id)).includes('SECRET_RAW_ERROR'));
   }
+});
+test('old connector replacement needs a fresh, fingerprint-bound approval and never exposes its digest', async () => {
+  const existingConnector = { digest: 'a'.repeat(64), controller: 'https://old-controller.test:6002' };
+  const f = fixture({ existingConnector });
+  const first = await f.service.start(await f.input());
+  await f.service.wait('node01');
+  const status = f.service.status(first.id);
+  assert.equal(status.action, 'replace-connector');
+  assert.equal(status.oldController, existingConnector.controller);
+  assert.ok(!JSON.stringify(status).includes(existingConnector.digest));
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.revoked.length, 0);
+  const approval = { replaceJob: first.id, replaceConfirmed: true, replaceFingerprint: fp };
+  for (const invalid of [
+    { ...approval, replaceConfirmed: false },
+    { ...approval, replaceFingerprint: 'wrong' },
+    { ...approval, port: 2222 },
+    { ...approval, replaceJob: 'another-job' },
+  ]) {
+    await assert.rejects(f.service.start(await f.input(invalid)), { status: 409 });
+  }
+  assert.equal(f.calls.length, 1);
+  const replacement = await f.service.start(await f.input(approval));
+  await f.service.wait('node01');
+  assert.equal(f.service.status(replacement.id).state, 'completed');
+  assert.equal(f.calls.at(-1).replaceDigest, existingConnector.digest);
+  assert.equal(f.calls.at(-1).mode, 'install');
+});
+test('changed old connector is not replaced following approval', async () => {
+  const existingConnector = { digest: 'a'.repeat(64), controller: 'https://old-controller.test:6002' };
+  const f = fixture({ existingConnector });
+  const first = await f.service.start(await f.input());
+  await f.service.wait('node01');
+  existingConnector.digest = 'b'.repeat(64);
+  const retry = await f.service.start(
+    await f.input({ replaceJob: first.id, replaceConfirmed: true, replaceFingerprint: fp }),
+  );
+  await f.service.wait('node01');
+  assert.equal(f.service.status(retry.id).state, 'failed');
+  assert.equal(f.calls.length, 2);
+  assert.ok(f.calls.every(call => call.mode === 'probe'));
 });
 test('missing heartbeat remains unverified and can complete on a late matching heartbeat', async () => {
   const f = fixture({ heartbeat: false }),

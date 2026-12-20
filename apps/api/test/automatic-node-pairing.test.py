@@ -93,3 +93,42 @@ with tempfile.TemporaryDirectory() as temp:
   try: module.execute(standalone,root=root,which=tools.__contains__)
   except RuntimeError as error: assert str(error)==reason
   else: raise AssertionError('missing Docker prerequisite was accepted')
+
+# Only a complete, identified old installation can be retired, and only with
+# the matching inspection digest. Simulated systemd failures restore the old files.
+for name in ('iclusters-node-agent','homecloud-node-agent'):
+ with tempfile.TemporaryDirectory() as temp:
+  root=pathlib.Path(temp)
+  test(root,{**payload,'url':'https://old-controller.test:6002'})
+  current='iclusters-node-agent'
+  if name!=current:
+   for directory,extension in [('etc','.json'),('usr/local/sbin','.py'),('etc/systemd/system','.service')]:
+    old=root/directory/(current+extension);new=root/directory/(name+extension);old.rename(new)
+    if extension=='.service':new.write_text(new.read_text().replace(current,name))
+  oldfiles=[root/'etc'/(name+'.json'),root/'usr/local/sbin'/(name+'.py'),root/'etc/systemd/system'/(name+'.service')]
+  original=[p.read_bytes() for p in oldfiles]
+  probe,calls=test(root,{**payload,'mode':'probe'})
+  assert probe['existing']['controller']=='https://old-controller.test:6002' and not calls
+  assert 'secret-node-token' not in json.dumps(probe)
+  try: test(root)
+  except RuntimeError as e: assert str(e)=='already-installed'
+  else: raise AssertionError('unapproved replacement')
+  for digest in ('0'*64,probe['existing']['digest']):
+   try: test(root,{**payload,'replaceDigest':digest},fail=True)
+   except RuntimeError as e: assert str(e)==('replacement-changed' if digest=='0'*64 else 'service-failed')
+   else: raise AssertionError('replacement failure not surfaced')
+   assert [p.read_bytes() for p in oldfiles]==original
+  result,calls=test(root,{**payload,'replaceDigest':probe['existing']['digest']})
+  assert result['installed'] and ['systemctl','disable','--now',name+'.service'] in calls
+  assert all(c[0]=='systemctl' for c in calls)
+  config=root/'etc/iclusters-node-agent.json'
+  assert json.loads(config.read_text())['url']==payload['url']
+  backups=list((root/'var/backups').glob('iclusters-retired-connector-*'))
+  assert backups and all(stat.S_IMODE(b.stat().st_mode)==0o700 for b in backups)
+  assert all((b/(name+'.json')).read_bytes()==original[0] for b in backups)
+with tempfile.TemporaryDirectory() as temp:
+ root=pathlib.Path(temp);test(root)
+ config=root/'etc/iclusters-node-agent.json';config.unlink();config.symlink_to('/etc/passwd')
+ try:test(root,{**payload,'mode':'probe'})
+ except RuntimeError as e:assert str(e)=='already-installed'
+ else:raise AssertionError('unsafe connector path accepted')
