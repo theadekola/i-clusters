@@ -36,7 +36,8 @@ export function addCertificateLinks(invitation: string, profile: string, ca: str
       url.search ||
       url.hash ||
       !(kind === 'profile' ? /\.mobileconfig$/i : /\.(crt|cer)$/i).test(url.pathname)
-    ) throw invalid;
+    )
+      throw invalid;
     params.set(kind, url.href);
   }
   return params.size ? invitation + '&' + params.toString() : invitation;

@@ -29,10 +29,7 @@ export default function MobileConnectionCodes() {
       return;
     }
     const options = { width: 320, margin: 3, errorCorrectionLevel: 'M' as const };
-    Promise.all([
-      QRCode.toDataURL(address, options),
-      QRCode.toDataURL(invitation, options),
-    ])
+    Promise.all([QRCode.toDataURL(address, options), QRCode.toDataURL(invitation, options)])
       .then(([browser, mobile]) => {
         if (alive) setCodes({ browser, mobile });
       })
@@ -52,9 +49,9 @@ export default function MobileConnectionCodes() {
       <details className="mobile-certificate-links">
         <summary>Private controller certificate setup (optional)</summary>
         <p>
-          Use only your administrator's verified public CA files on an HTTPS download site that the phone already trusts.
-          Leave blank for publicly trusted controllers. These links will be included in the mobile QR code, not the
-          browser QR code.
+          Use only your administrator's verified public CA files on an HTTPS download site that the phone already
+          trusts. Leave blank for publicly trusted controllers. These links will be included in the mobile QR code, not
+          the browser QR code.
         </p>
         <label>
           Apple installation profile URL
@@ -102,7 +99,9 @@ export default function MobileConnectionCodes() {
           </figure>
         </div>
       ) : (
-        <p role={certificateError ? 'alert' : undefined}>{certificateError || (failed ? 'Not available' : 'Loading')}</p>
+        <p role={certificateError ? 'alert' : undefined}>
+          {certificateError || (failed ? 'Not available' : 'Loading')}
+        </p>
       )}
     </Card>
   );
