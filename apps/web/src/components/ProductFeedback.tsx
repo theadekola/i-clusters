@@ -57,8 +57,10 @@ export default function ProductFeedback() {
     setError('');
     try {
       const enabled = daily ? pref.enabled : !pref.enabled;
-      const dailyEnabled =
-        typeof pref.dailyEnabled === 'boolean' ? enabled && (daily ? !pref.dailyEnabled : pref.dailyEnabled) : undefined;
+      let dailyEnabled: boolean | undefined;
+      if (typeof pref.dailyEnabled === 'boolean') {
+        dailyEnabled = enabled && (daily ? !pref.dailyEnabled : pref.dailyEnabled);
+      }
       await api('/product/preferences', { method: 'PUT', body: JSON.stringify({ enabled, dailyEnabled }) });
       setPref({ ...pref, enabled, dailyEnabled });
     } catch (e: any) {
