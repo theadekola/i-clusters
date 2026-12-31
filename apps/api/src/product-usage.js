@@ -42,7 +42,9 @@ export async function count(db, user, metric) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const pref = await client.query('SELECT usage_reporting,usage_reporting_daily FROM users WHERE id=$1 FOR SHARE', [user]);
+    const pref = await client.query('SELECT usage_reporting,usage_reporting_daily FROM users WHERE id=$1 FOR SHARE', [
+      user,
+    ]);
     if (pref.rows[0]?.usage_reporting) {
       await client.query(`INSERT INTO product_usage_month(period) VALUES(${month}) ON CONFLICT DO NOTHING`);
       await client.query(`INSERT INTO product_usage_accounts VALUES(${month},$1) ON CONFLICT DO NOTHING`, [user]);
@@ -51,8 +53,11 @@ export async function count(db, user, metric) {
         [metric],
       );
       if (pref.rows[0].usage_reporting_daily) {
-        await client.query(`INSERT INTO product_usage_day(period,version) VALUES(${day},$1)
-          ON CONFLICT(period) DO UPDATE SET version=excluded.version`, [version]);
+        await client.query(
+          `INSERT INTO product_usage_day(period,version) VALUES(${day},$1)
+          ON CONFLICT(period) DO UPDATE SET version=excluded.version`,
+          [version],
+        );
         await client.query(`INSERT INTO product_usage_day_accounts VALUES(${day},$1) ON CONFLICT DO NOTHING`, [user]);
         await client.query(
           `INSERT INTO product_usage_day_counts VALUES(${day},$1,1) ON CONFLICT(period,metric) DO UPDATE SET total=product_usage_day_counts.total+1`,
@@ -85,19 +90,22 @@ async function deliver(path, payload) {
 export function productRouter(db) {
   const router = Router();
   router.get('/preferences', async (req, res) => {
-    const { rows } = await db.query('SELECT usage_reporting,usage_reporting_daily FROM users WHERE id=$1', [req.user.sub]);
-    res
-      .set('Cache-Control', 'no-store')
-      .json({
-        enabled: enabled() && rows[0]?.usage_reporting === true,
-        dailyEnabled: enabled() && rows[0]?.usage_reporting === true && rows[0]?.usage_reporting_daily === true,
-        available: enabled(),
-        version,
-      });
+    const { rows } = await db.query('SELECT usage_reporting,usage_reporting_daily FROM users WHERE id=$1', [
+      req.user.sub,
+    ]);
+    res.set('Cache-Control', 'no-store').json({
+      enabled: enabled() && rows[0]?.usage_reporting === true,
+      dailyEnabled: enabled() && rows[0]?.usage_reporting === true && rows[0]?.usage_reporting_daily === true,
+      available: enabled(),
+      version,
+    });
   });
   router.put('/preferences', async (req, res) => {
-    if (typeof req.body.enabled !== 'boolean' ||
-      (req.body.dailyEnabled !== undefined && typeof req.body.dailyEnabled !== 'boolean')) return res.sendStatus(400);
+    if (
+      typeof req.body.enabled !== 'boolean' ||
+      (req.body.dailyEnabled !== undefined && typeof req.body.dailyEnabled !== 'boolean')
+    )
+      return res.sendStatus(400);
     await db.query(
       'UPDATE users SET usage_reporting=$1,usage_reporting_daily=CASE WHEN NOT $1 THEN false ELSE COALESCE($3,usage_reporting_daily) END WHERE id=$2',
       [req.body.enabled, req.user.sub, req.body.dailyEnabled ?? null],
@@ -146,10 +154,17 @@ export async function reportDailyUsage(db, send = deliver) {
     WHERE c.events>d.sent_events ORDER BY d.period`);
   for (const row of rows) {
     await send('usage', {
-      id: row.id, period: row.period, version: row.version, accounts: row.accounts, counts: row.counts, granularity: 'day',
+      id: row.id,
+      period: row.period,
+      version: row.version,
+      accounts: row.accounts,
+      counts: row.counts,
+      granularity: 'day',
     });
-    await db.query('UPDATE product_usage_day SET sent_events=GREATEST(sent_events,$2::bigint) WHERE report_key=$1',
-      [row.id,row.events]);
+    await db.query('UPDATE product_usage_day SET sent_events=GREATEST(sent_events,$2::bigint) WHERE report_key=$1', [
+      row.id,
+      row.events,
+    ]);
   }
 }
 export function startUsageReports(db) {
