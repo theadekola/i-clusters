@@ -57,7 +57,8 @@ export default function ProductFeedback() {
     setError('');
     try {
       const enabled = daily ? pref.enabled : !pref.enabled;
-      const dailyEnabled = typeof pref.dailyEnabled === 'boolean' ? enabled && (daily ? !pref.dailyEnabled : pref.dailyEnabled) : undefined;
+      const dailyEnabled =
+        typeof pref.dailyEnabled === 'boolean' ? enabled && (daily ? !pref.dailyEnabled : pref.dailyEnabled) : undefined;
       await api('/product/preferences', { method: 'PUT', body: JSON.stringify({ enabled, dailyEnabled }) });
       setPref({ ...pref, enabled, dailyEnabled });
     } catch (e: any) {
@@ -143,11 +144,18 @@ export default function ProductFeedback() {
             {pref && typeof pref.dailyEnabled === 'boolean' && (
               <>
                 <label className="feedback-choice">
-                  <input type="checkbox" checked={pref.dailyEnabled} disabled={busy || !pref.available || !pref.enabled}
-                    onChange={() => changeReporting(true)} />{' '}
+                  <input
+                    type="checkbox"
+                    checked={pref.dailyEnabled}
+                    disabled={busy || !pref.available || !pref.enabled}
+                    onChange={() => changeReporting(true)}
+                  />{' '}
                   Include my activity in daily usage reports
                 </label>
-                <small>Optional daily aggregate counts use a new random report key each UTC day. Account IDs stay on this controller. Earlier monthly activity is not backfilled.</small>
+                <small>
+                  Optional daily aggregate counts use a new random report key each UTC day. Account IDs stay on this
+                  controller. Earlier monthly activity is not backfilled.
+                </small>
               </>
             )}
             {sent ? (
