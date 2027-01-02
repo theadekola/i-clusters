@@ -3896,3 +3896,63 @@ test('already paired guests and matching standalone addresses cannot start anoth
     await page.close();
   }
 });
+
+test('stale Proxmox connector replacement requires fresh credentials and independent host verification', async () => {
+  const endpoint = '/node-agents/automatic-pairing',
+    starts = [],
+    fingerprint = 'SHA256:' + 'a'.repeat(43);
+  const page = await mounted(
+    'components/AutomaticNodePairing.tsx',
+    { node: 'node02', onBusy() {}, onComplete() {} },
+    async (path, init) => {
+      if (path.startsWith(endpoint + '/target?'))
+        return { host: '192.0.2.11', connectionId: 'binding', controller: 'https://new.test:6002' };
+      if (path === '/ssh/fingerprint') return { fingerprint };
+      if (path === endpoint) {
+        starts.push(JSON.parse(init.body));
+        return { job: { id: 'inspection', state: 'connecting' } };
+      }
+      if (path === endpoint + '/inspection')
+        return {
+          job: {
+            id: 'inspection',
+            state: 'failed',
+            action: 'replace-connector',
+            message: 'Old connector found.',
+            oldController: 'https://old.test:6002',
+          },
+        };
+      throw Error('Unexpected request ' + path);
+    },
+  );
+  const field = name => page.container.querySelector('[aria-label="' + name + '"]');
+  try {
+    await act(async () => new Promise(r => setTimeout(r, 320)));
+    await changeControl(field('SSH / sudo password'), testPassword);
+    await changeControl(field('Approve automatic node pairing'), true);
+    await page.click(button(page, 'Install, Pair & Verify Automatically'));
+    await act(async () => new Promise(r => setTimeout(r, 1200)));
+    assert.equal(starts.length, 1);
+    assert.equal(starts[0].replaceConfirmed, undefined);
+    await page.click(button(page, 'Revoke Old Connector & Pair Again'));
+    await act(async () => new Promise(r => setTimeout(r, 320)));
+    assert.match(page.container.textContent, /https:\/\/old\.test:6002/);
+    assert.equal(field('SSH / sudo password').value, '');
+    assert.equal(field('Approve automatic node pairing').checked, false);
+    const replacement = button(page, 'Revoke Old Connector & Pair Again');
+    assert.equal(replacement.disabled, true);
+    await changeControl(field('SSH / sudo password'), replacementPassword);
+    await changeControl(field('Approve automatic node pairing'), true);
+    assert.equal(replacement.disabled, true);
+    await changeControl(page.container.querySelector('input[placeholder="SHA256:…"]'), fingerprint);
+    await changeControl(field('Approve automatic node pairing'), true);
+    assert.equal(replacement.disabled, false);
+    await page.click(replacement);
+    assert.equal(starts.length, 2);
+    assert.equal(starts[1].replaceJob, 'inspection');
+    assert.equal(starts[1].replaceConfirmed, true);
+    assert.equal(starts[1].replaceFingerprint, fingerprint);
+  } finally {
+    await page.close();
+  }
+});

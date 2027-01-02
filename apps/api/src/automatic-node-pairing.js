@@ -47,6 +47,9 @@ const messages = {
   'not-proxmox': 'This host does not have the Proxmox node tools. Use the Proxmox node, not a VM or CT.',
   'already-installed':
     'A connector is already installed on this node. Use its existing connection, or remove the old connector before pairing again.',
+  'replacement-changed': 'The old connector changed after inspection. Recheck the node before replacing it.',
+  'replacement-rollback-failed':
+    'Connector replacement failed and automatic restoration could not be verified. Inspect the root-only backup in /var/backups on the node before retrying.',
   'root-required': 'Root or password-based sudo access is required.',
   'service-failed': 'The connector service could not start. Inspect systemd on the selected node.',
   'bootstrap-failed':
@@ -135,7 +138,8 @@ export function createAutomaticNodePairing({
 } = {}) {
   const jobs = new Map(),
     running = new Map(),
-    recovery = new WeakMap();
+    recovery = new WeakMap(),
+    replacements = new WeakMap();
   const exists = job => nodes().some(n => n.id === job.agentId);
   const binding = () => crypto.createHash('sha256').update(JSON.stringify(config())).digest('hex');
   const nodeName = node => {
@@ -310,7 +314,39 @@ export function createAutomaticNodePairing({
       }
       const probe = await run(client, input.username, input.password, base);
       if (
-        !probe?.ready ||
+        kind === 'proxmox' &&
+        !previous &&
+        !job.recoveryId &&
+        probe?.hostname === job.node &&
+        /^[a-f0-9]{64}$/.test(probe.existing?.digest || '') &&
+        typeof probe.existing?.controller === 'string'
+      ) {
+        if (!input.replaceDigest) {
+          replacements.set(job, {
+            digest: probe.existing.digest,
+            host: input.host,
+            port: input.port,
+            fingerprint: input.fingerprint,
+            connectionId: input.connectionId,
+            controller: base.url,
+            expires: now() + 10 * 60 * 1000,
+          });
+          Object.assign(job, {
+            state: 'failed',
+            action: 'replace-connector',
+            oldController: probe.existing.controller,
+            message:
+              'An existing connector was found. You can retire it and pair this node with the current controller.',
+          });
+          return;
+        }
+        if (input.replaceDigest !== probe.existing.digest) throw fail(messages['replacement-changed'], 409);
+      } else if (input.replaceDigest) {
+        throw fail(messages['replacement-changed'], 409);
+      }
+      const replacing = !!input.replaceDigest;
+      if (
+        (!probe?.ready && !replacing) ||
         (kind === 'proxmox' && probe.hostname !== job.node) ||
         !probe.hostname ||
         !/^[A-Za-z0-9_.-]{1,100}$/.test(probe.hostname)
@@ -353,6 +389,7 @@ export function createAutomaticNodePairing({
       const result = await run(client, input.username, input.password, {
         ...base,
         mode: 'install',
+        ...(replacing ? { replaceDigest: input.replaceDigest } : {}),
         ...registered,
         source: deflateSync(Buffer.from(connectorSource)).toString('base64'),
         revision: connectorRelease.revision,
@@ -469,6 +506,29 @@ export function createAutomaticNodePairing({
       if (input.connectionId !== target.connectionId || input.host !== target.host)
         throw fail('The selected node address or Proxmox connection changed. Reopen setup.', 409);
       if (running.has(input.node)) throw fail('Automatic pairing is already running for this node.', 409);
+      const replacementJob = input.replaceJob ? jobs.get(input.replaceJob) : undefined;
+      const replacement = replacements.get(replacementJob);
+      if (input.replaceJob || input.replaceConfirmed || input.replaceFingerprint) {
+        if (
+          kind !== 'proxmox' ||
+          input.recoveryId ||
+          input.resumeJob ||
+          input.replaceConfirmed !== true ||
+          input.replaceFingerprint !== input.fingerprint ||
+          !replacement ||
+          replacementJob.node !== input.node ||
+          replacement.expires < now() ||
+          replacement.host !== input.host ||
+          replacement.port !== Number(input.port) ||
+          replacement.fingerprint !== input.fingerprint ||
+          replacement.connectionId !== input.connectionId ||
+          replacement.controller !== target.controller
+        )
+          throw fail(
+            'Recheck the existing connector and independently verify the SSH fingerprint before replacement.',
+            409,
+          );
+      }
       const resumed = input.resumeJob ? jobs.get(input.resumeJob) : null;
       const pendingRecovery = [...jobs.values()].find(j => j.node === input.node && recovery.has(j) && exists(j));
       if (input.resumeJob || pendingRecovery) {
@@ -533,8 +593,10 @@ export function createAutomaticNodePairing({
         }
       }
       job.state = 'connecting';
+      if (replacement) replacements.delete(replacementJob);
       jobs.set(job.id, job);
       const credentials = {
+        replaceDigest: replacement?.digest,
         monitoringOnly: kind === 'proxmox' && input.monitoringOnly === true,
         installDocker: input.installDocker === true,
         installMonitoringTools: input.installMonitoringTools === true,

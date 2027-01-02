@@ -3,6 +3,33 @@ import re
 import urllib.error
 import ast,base64,fcntl,hashlib,hmac,json,os,pathlib,shutil,socket,ssl,subprocess,sys,tempfile,urllib.request,urllib.parse,zlib
 
+def connector_installations(root):
+    return [
+        (name, [root/f'etc/{name}.json',root/f'usr/local/sbin/{name}.py',root/f'etc/systemd/system/{name}.service'])
+        for name in ('iclusters-node-agent','homecloud-node-agent')
+    ]
+
+def inspect_existing(root):
+    existing=[(name,files) for name,files in connector_installations(root) if any(p.exists() or p.is_symlink() for p in files)]
+    if not existing: return None
+    if len(existing)!=1: raise RuntimeError('already-installed')
+    name,files=existing[0]
+    if any(p.is_symlink() or not p.is_file() or p.resolve()!=p.absolute() or p.stat().st_size>4*1024*1024 or (root==pathlib.Path('/') and (p.stat().st_uid!=0 or p.stat().st_mode&0o022)) for p in files):
+        raise RuntimeError('already-installed')
+    try:
+        config=json.loads(files[0].read_bytes())
+        url=urllib.parse.urlsplit(config['url'])
+        if config.get('kind','proxmox')!='proxmox' or not config.get('id') or not config.get('token') or url.scheme!='https' or not url.hostname or url.username or url.password or url.query or url.fragment:
+            raise ValueError()
+        if f'ExecStart=/usr/bin/python3 /usr/local/sbin/{name}.py' not in files[2].read_text().splitlines():
+            raise ValueError()
+        fingerprint=hashlib.sha256()
+        for p in files:
+            fingerprint.update(p.name.encode()+b'\0'+hashlib.sha256(p.read_bytes()).digest())
+        return {'name':name,'files':files,'digest':fingerprint.hexdigest(),'controller':f'https://{url.netloc}'}
+    except (OSError,ValueError,KeyError,TypeError):
+        raise RuntimeError('already-installed')
+
 def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.gethostname,which=shutil.which,check_url=None):
     if os.geteuid()!=0: raise RuntimeError('root-required')
     docker=payload.get('kind')=='docker'
@@ -53,9 +80,17 @@ def execute(payload,root=pathlib.Path('/'),run=subprocess.run,hostname=socket.ge
         if 'ExecStart=/usr/bin/python3 /usr/local/sbin/iclusters-node-agent.py' not in unit.read_text().splitlines(): raise RuntimeError('already-installed')
         if run(['systemctl','start','iclusters-node-agent.service'],capture_output=True,timeout=30).returncode: raise RuntimeError('service-failed')
         return {'installed':True}
-    protected=[root/'etc/homecloud-node-agent.json',root/'etc/systemd/system/homecloud-node-agent.service']
-    if not payload.get('resume'): protected.extend([config,agent,unit])
-    if any(p.exists() or p.is_symlink() for p in protected): raise RuntimeError('already-installed')
+    protected=[p for _,files in connector_installations(root) for p in files]
+    replacement=payload.get('replaceDigest')
+    if replacement and (docker or payload.get('resume') or not re.fullmatch(r'[a-f0-9]{64}',str(replacement))):
+        raise RuntimeError('invalid-payload')
+    if not payload.get('resume') and any(p.exists() or p.is_symlink() for p in protected):
+        if not docker and payload['mode']=='probe':
+            old=inspect_existing(root)
+            return {'ready':False,'hostname':actual,'existing':{'digest':old['digest'],'controller':old['controller']}}
+        if not replacement: raise RuntimeError('already-installed')
+    if payload.get('resume') and any(p.exists() or p.is_symlink() for p in connector_installations(root)[1][1]):
+        raise RuntimeError('already-installed')
     if payload['mode']=='probe': return {'ready':True,'hostname':actual}
     source=zlib.decompress(base64.b64decode(payload['source'],validate=True))
     if hashlib.sha256(source).hexdigest()!=payload['revision']: raise RuntimeError('source-mismatch')
@@ -79,7 +114,14 @@ WantedBy=multi-user.target
     with open(lock,'a') as handle:
         os.chmod(lock,0o600);fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
         created=[]
+        retired=None
         try:
+            if replacement:
+                old=inspect_existing(root)
+                if not old or not hmac.compare_digest(old['digest'],replacement): raise RuntimeError('replacement-changed')
+            else:
+                old=None
+                if not payload.get('resume') and any(p.exists() or p.is_symlink() for p in protected): raise RuntimeError('already-installed')
             files=[(agent,source,0o600),(config,json.dumps({k:payload[k] for k in ['url','id','token','kind','ca','monitoringOnly'] if k in payload}).encode(),0o600),(unit,text.encode(),0o644)]
             if payload.get('resume'):
                 for path,content,_ in files:
@@ -95,6 +137,25 @@ WantedBy=multi-user.target
                     if run(command,capture_output=True,timeout=180,env={**os.environ,'DEBIAN_FRONTEND':'noninteractive'}).returncode:
                         raise RuntimeError('docker-unavailable')
                 if run(['docker','info'],capture_output=True,timeout=20).returncode: raise RuntimeError('docker-unavailable')
+            if old:
+                # Back up all original files before stopping the exact connector service.
+                backup_root=root/'var/backups'
+                backup_root.mkdir(parents=True,exist_ok=True)
+                backup=pathlib.Path(tempfile.mkdtemp(prefix='iclusters-retired-connector-',dir=backup_root))
+                for path in old['files']:
+                    shutil.copy2(path,backup/path.name)
+                    os.chmod(backup/path.name,0o600)
+                service=old['name']+'.service'
+                active=run(['systemctl','is-active','--quiet',service],capture_output=True,timeout=30).returncode==0
+                enabled=run(['systemctl','is-enabled','--quiet',service],capture_output=True,timeout=30).returncode==0
+                retired=(old,backup,active,enabled)
+                if run(['systemctl','disable','--now',service],capture_output=True,timeout=30).returncode:
+                    raise RuntimeError('service-failed')
+                # Recheck after the service stops in case an automatic update changed the files.
+                stopped=inspect_existing(root)
+                if not stopped or not hmac.compare_digest(stopped['digest'],replacement):
+                    raise RuntimeError('replacement-changed')
+                for path in old['files']: path.unlink()
             for path,content,mode in files:
                 if payload.get('resume') and path.exists(): continue
                 path.parent.mkdir(parents=True,exist_ok=True)
@@ -111,6 +172,21 @@ WantedBy=multi-user.target
             for path in reversed(created): path.unlink(missing_ok=True)
             try: run(['systemctl','daemon-reload'],capture_output=True,timeout=30)
             except Exception: pass
+            if retired:
+                old,backup,active,enabled=retired
+                try:
+                    for path in old['files']:
+                        if not path.exists() and not path.is_symlink():
+                            with open(path,'xb') as file: file.write((backup/path.name).read_bytes())
+                            os.chmod(path,0o644 if path.suffix=='.service' else 0o600)
+                    service=old['name']+'.service'
+                    commands=[['systemctl','daemon-reload']]
+                    if enabled: commands.append(['systemctl','enable',service])
+                    if active: commands.append(['systemctl','start',service])
+                    for command in commands:
+                        if run(command,capture_output=True,timeout=30).returncode: raise RuntimeError()
+                except Exception:
+                    raise RuntimeError('replacement-rollback-failed')
             raise
 
 def read_payload(stream):
@@ -127,5 +203,5 @@ if __name__=='__main__':
         reason=str(error)
         if isinstance(error,ssl.SSLError) or isinstance(getattr(error,'reason',None),ssl.SSLError): reason='controller-tls'
         elif isinstance(error,(urllib.error.URLError,TimeoutError,ConnectionError)): reason='controller-network'
-        allowed=['controller-tls','controller-network','docker-start','systemd-required','docker-unsupported','invalid-payload','wrong-guest','docker-missing','docker-unavailable','root-required','wrong-node','not-proxmox','invalid-url','already-installed','source-mismatch','monitoring-tools-unavailable','missing-pairing','service-failed','controller-unreachable']
+        allowed=['controller-tls','controller-network','docker-start','systemd-required','docker-unsupported','invalid-payload','wrong-guest','docker-missing','docker-unavailable','root-required','wrong-node','not-proxmox','invalid-url','already-installed','replacement-changed','replacement-rollback-failed','source-mismatch','monitoring-tools-unavailable','missing-pairing','service-failed','controller-unreachable']
         print(json.dumps({'error':reason if reason in allowed else 'bootstrap-failed'}));sys.exit(1)
