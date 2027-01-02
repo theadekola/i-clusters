@@ -4,7 +4,7 @@ import './product-feedback.css';
 import { api } from '../api';
 import { Modal } from './UI';
 
-type Preferences = { enabled: boolean; available: boolean; version: string };
+type Preferences = { enabled: boolean; available: boolean; dailyEnabled?: boolean; version: string };
 const sections = new Set(
   'proxmox docker storage network backups restore schedules retention monitoring alerts ai users settings tools'.split(
     ' ',
@@ -51,13 +51,18 @@ export default function ProductFeedback() {
       active = false;
     };
   }, [open]);
-  async function changeReporting() {
+  async function changeReporting(daily = false) {
     if (!pref || busy) return;
     setBusy(true);
     setError('');
     try {
-      await api('/product/preferences', { method: 'PUT', body: JSON.stringify({ enabled: !pref.enabled }) });
-      setPref({ ...pref, enabled: !pref.enabled });
+      const enabled = daily ? pref.enabled : !pref.enabled;
+      let dailyEnabled: boolean | undefined;
+      if (typeof pref.dailyEnabled === 'boolean') {
+        dailyEnabled = enabled && (daily ? !pref.dailyEnabled : pref.dailyEnabled);
+      }
+      await api('/product/preferences', { method: 'PUT', body: JSON.stringify({ enabled, dailyEnabled }) });
+      setPref({ ...pref, enabled, dailyEnabled });
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -133,10 +138,27 @@ export default function ProductFeedback() {
                   type="checkbox"
                   checked={pref.enabled}
                   disabled={busy || !pref.available}
-                  onChange={changeReporting}
+                  onChange={() => changeReporting()}
                 />{' '}
                 Include my activity in usage reports
               </label>
+            )}
+            {pref && typeof pref.dailyEnabled === 'boolean' && (
+              <>
+                <label className="feedback-choice">
+                  <input
+                    type="checkbox"
+                    checked={pref.dailyEnabled}
+                    disabled={busy || !pref.available || !pref.enabled}
+                    onChange={() => changeReporting(true)}
+                  />{' '}
+                  Include my activity in daily usage reports
+                </label>
+                <small>
+                  Optional daily aggregate counts use a new random report key each UTC day. Account IDs stay on this
+                  controller. Earlier monthly activity is not backfilled.
+                </small>
+              </>
             )}
             {sent ? (
               <p role="status">Feedback received. Thank you.</p>

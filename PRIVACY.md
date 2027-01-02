@@ -1,6 +1,6 @@
 # Privacy and data handling
 
-Updated 18 November 2026.
+Updated 31 December 2026.
 
 This document describes the i-Clusters application's data flows. It is not a privacy notice for every independently operated installation. The person or organisation operating an installation decides its access, connected systems, retention, backups and any additional proxy or hosting logs. Contact that operator about data on their instance.
 
@@ -35,6 +35,8 @@ Infrastructure names, IP addresses, logs, filenames and prompts may contain pers
 ## Product usage and voluntary feedback
 
 The controller automatically counts authenticated section visits and selected restore and snapshot API outcomes for product improvement. Each installation sends monthly totals hourly to www.i-clusters.com along with an installation key that changes every month and the software version. The receiving service estimates installation country from the controller's connection through Cloudflare. Queued operations count as accepted requests. Account IDs used for counting distinct active accounts stay in the local database. Only the current and preceding reporting months are retained locally.
+
+Daily reporting is optional and is off by default. In **Feedback & usage**, select **Include my activity in daily usage reports** to include future activity in a separate daily aggregate. Daily reports contain the UTC date, software version, account count, permitted event counts and a random installation report key that rotates every day. Account IDs never leave the controller. The latest 31 UTC days are retained locally so pending reports can be retried hourly. Monthly and daily totals overlap; they are not combined or treated as unique people. Earlier monthly activity is not reconstructed into daily reports. Disabling monthly reporting also disables daily reporting.
 
 Open **Feedback & usage** on any signed-in page and clear **Include my activity in usage reports** to stop future counting for your account. Operators can disable usage reporting across the installation by setting `ICLUSTERS_USAGE_REPORTING=off` in the API environment and recreating the API container. Previously aggregated totals may persist. The website receives the network connection through its hosting providers.
 
